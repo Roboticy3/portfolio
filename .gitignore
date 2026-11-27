@@ -1,0 +1,15 @@
+# Generated
+node_modules/
+dist/
+.astro/
+.DS_Store
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.env
+.env.*
+
+# temp fix for lfs stuff while I get cdn running
+public/**
+Ableton/**
