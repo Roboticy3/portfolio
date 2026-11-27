@@ -1,0 +1,111 @@
+---
+// A fixed orange banner behind the page content. Its bottom edge is an endless
+// row of the "Orange Wave Down" tile that slides as the page is scrolled.
+---
+
+<div class="site-banner" data-site-banner aria-hidden="true">
+  <div class="site-banner__fill"></div>
+  <div class="site-banner__wave" data-site-banner-wave></div>
+</div>
+
+<style>
+  .site-banner {
+    --wave-height: 24px;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: var(--banner-full-height, clamp(160px, 40vh, 480px));
+    z-index: 10;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .site-banner__fill {
+    position: absolute;
+    inset: 0 0 var(--wave-height) 0;
+    background: #EDAC61;
+  }
+
+  .site-banner__wave {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: var(--wave-height);
+    background-image: url("/style/Orange%20Wave%20Down%20100x25.svg");
+    background-repeat: repeat-x;
+    background-size: 100px var(--wave-height);
+    background-position: var(--wave-shift, 0px) bottom;
+  }
+</style>
+
+<script>
+  const banner = document.querySelector<HTMLElement>("[data-site-banner]");
+
+  if (banner) {
+    const wave = banner.querySelector<HTMLElement>("[data-site-banner-wave]");
+    const waveHeight = wave?.offsetHeight ?? 24;
+    const spacers = Array.from(document.querySelectorAll<HTMLElement>(".banner-spacer"));
+    let bannerQueued = false;
+    let layoutQueued = false;
+
+    const fullHeightFor = (viewportHeight: number) =>
+      Math.min(480, Math.max(160, viewportHeight * 0.4));
+
+    // Everything before a spacer (header, metadata title and any
+    // <above-banner> blocks) already occupies the banner area. Only fill the
+    // space left before the banner's full height so ordinary content starts
+    // at the wave instead of being pushed a whole banner too far down.
+    const sizeSpacers = () => {
+      const fullHeight = fullHeightFor(window.innerHeight);
+      for (const spacer of spacers) {
+        const top = spacer.getBoundingClientRect().top + window.scrollY;
+        const height = Math.max(0, Math.round(fullHeight - top));
+        const css = `${height}px`;
+        if (spacer.style.height !== css) spacer.style.height = css;
+      }
+    };
+
+    const updateBanner = () => {
+      bannerQueued = false;
+      const scrollY = Math.max(0, window.scrollY || 0);
+
+      // Full banner scales with the viewport; every pixel scrolled removes a
+      // pixel of height until only the wave is left.
+      const height = Math.max(waveHeight, fullHeightFor(window.innerHeight) - scrollY);
+
+      banner.style.height = `${height}px`;
+      // repeat-x makes the tile array endless while this shift slides it.
+      banner.style.setProperty("--wave-shift", `${-scrollY * 0.5}px`);
+    };
+
+    const queueBanner = () => {
+      if (bannerQueued) return;
+      bannerQueued = true;
+      requestAnimationFrame(updateBanner);
+    };
+
+    const queueLayout = () => {
+      if (layoutQueued) return;
+      layoutQueued = true;
+      requestAnimationFrame(() => {
+        layoutQueued = false;
+        sizeSpacers();
+        updateBanner();
+      });
+    };
+
+    window.addEventListener("scroll", queueBanner, { passive: true });
+    window.addEventListener("resize", queueLayout);
+
+    // Above-banner images can settle after the first measurement.
+    if ("ResizeObserver" in window) {
+      const observer = new ResizeObserver(queueLayout);
+      document.querySelectorAll("main article").forEach((article) => observer.observe(article));
+    }
+
+    sizeSpacers();
+    updateBanner();
+  }
+</script>

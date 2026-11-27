@@ -1,0 +1,19 @@
+{
+  "name": "portfolio",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/astro.mjs dev",
+    "start": "node scripts/astro.mjs dev",
+    "build": "node scripts/astro.mjs build",
+    "preview": "node scripts/astro.mjs preview",
+    "repro:game-menu": "node scripts/reproduce-game-menu-bug.mjs",
+    "test:game-menu": "node scripts/reproduce-game-menu-bug.mjs --expect-fixed",
+    "test:banner": "node scripts/verify-banner.mjs"
+  },
+  "dependencies": {
+    "@viz-js/viz": "^3.24.0",
+    "astro": "^5.7.0",
+    "playwright": "^1.65.1"
+  }
+}

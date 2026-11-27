@@ -1,0 +1,418 @@
+---
+import AboutSidebar from "../components/AboutSidebar.astro";
+import SiteBanner from "../components/SiteBanner.astro";
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const { title = "My Site", description = "Personal site and notes" } = Astro.props;
+const pathname = Astro.url.pathname;
+
+const links = [
+  { href: "/", label: "Home" },
+  { href: "/music/", label: "Music" },
+  { href: "/tutoring/", label: "Tutoring" },
+  { href: "/games/", label: "Games" },
+  { href: "/ramblings/", label: "Ramblings" },
+];
+
+const isActive = (href: string) =>
+  href === "/" ? pathname === "/" : pathname.startsWith(href);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <title>{title}</title>
+    <style is:global>
+      :root {
+        color-scheme: light dark;
+        --bg: #ffffff;
+        --fg: #1f2328;
+        --muted: #59636e;
+        --border: #d1d9e0;
+        --link: #0969da;
+        --code-bg: #f6f8fa;
+        --max: 50vw;
+        --banner-full-height: clamp(160px, 40vh, 480px);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d1117;
+          --fg: #e6edf3;
+          --muted: #9198a1;
+          --border: #30363d;
+          --link: #4493f8;
+          --code-bg: #161b22;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font: 16px/1.6 system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+        background: var(--bg);
+        color: var(--fg);
+      }
+      a { color: var(--link); }
+      img, video, iframe, embed, object, svg, canvas { max-width: 100%; }
+      img { height: auto; }
+      img.media-inline {
+        max-height: 1em;
+        width: auto;
+        vertical-align: middle;
+      }
+
+      /* A paragraph of only media: items share the line so visual media aligns.
+         Audio has a fixed control height and acts like a height cap. */
+      p.media-row {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: flex-end;
+        gap: 0.5rem;
+      }
+      p.media-row > .media-row-item {
+        flex-grow: var(--media-grow, 1);
+        flex-shrink: 1;
+        flex-basis: 0;
+        min-width: 0;
+      }
+      p.media-row > img.media-row-item,
+      p.media-row > video.media-row-item {
+        display: block;
+        width: 0;
+        height: auto;
+      }
+      p.media-row > audio.media-row-item {
+        display: block;
+        height: 2.5rem;
+      }
+      p.media-row > .media-row-item.media-row-fixed {
+        flex: 0 0 auto;
+      }
+      p.media-row > a.media-row-item {
+        display: block;
+      }
+      p.media-row > a.media-row-item img,
+      p.media-row > a.media-row-item video {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+
+      /* Main content stays centered; sidebar sits in the left margin/gutter. */
+      .site-shell {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, var(--max)) minmax(0, 1fr);
+        column-gap: 2rem;
+        align-items: start;
+        padding: 0 1rem;
+        position: relative;
+      }
+      .about-sidebar {
+        grid-column: 1;
+        justify-self: stretch;
+        padding-top: 1.25rem;
+        /*position: sticky;*/
+        top: 0;
+      }
+      .content-area {
+        grid-column: 2;
+        min-width: 0;
+      }
+
+      .about-card {
+        padding-left: 1rem;
+        font-size: 0.9rem;
+      }
+      .sidebar-content :first-child { margin-top: 0; }
+      .sidebar-content :last-child { margin-bottom: 0; }
+      .sidebar-content p { margin: 0 0 0.75rem; }
+      .sidebar-content :where(img, video, iframe, embed, object, audio) {
+        max-width: 100%;
+      }
+      .sidebar-content img {
+        height: auto;
+      }
+      .sidebar-content img.media-block,
+      .sidebar-content video.media-block,
+      .sidebar-content audio.media-block {
+        width: 100%;
+        display: block;
+        margin-bottom: 0.75rem;
+      }
+
+      header, main {
+        max-width: var(--max);
+        margin: 0 auto;
+      }
+      header {
+        padding-top: 1.25rem;
+        padding-bottom: 0.75rem;
+      }
+      nav { display: flex; gap: 1rem; flex-wrap: wrap; }
+      nav a { color: var(--link); text-decoration: none; font-weight: 500; }
+      nav a[aria-current="page"] { color: var(--fg); text-decoration: underline; }
+      main { padding-bottom: 3rem; }
+
+      /* Page content begins at the top of the document. A spacer before the
+         first ordinary block clears the maximized banner; anything tagged
+         <above-banner> (and the metadata title) stays in its natural position
+         and paints over the banner instead. */
+      .content-area .banner-spacer {
+        height: var(--banner-full-height);
+      }
+
+      /* The banner paints over ordinary content; these stay above it. */
+      nav a,
+      main > h1,
+      main > .page-meta,
+      .above-banner {
+        position: relative;
+        z-index: 20;
+      }
+
+      pre {
+        padding: 1rem;
+        overflow: auto;
+        background: var(--code-bg);
+      }
+      code { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace; }
+      :not(pre) > code {
+        padding: 0.15em 0.35em;
+        background: var(--code-bg);
+        font-size: 0.9em;
+      }
+      .graphviz-diagram {
+        margin: 1rem 0;
+        overflow: auto;
+      }
+      .graphviz-diagram svg {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        margin: 0 auto;
+        background: #fff;
+        padding: 0.75rem;
+      }
+      .graphviz-error {
+        color: #b42318;
+        border-color: #f04438;
+      }
+      blockquote {
+        margin: 1rem 0;
+        padding: 0 1rem;
+        color: var(--muted);
+        border-left: 4px solid var(--border);
+      }
+      table { border-collapse: collapse; width: 100%; }
+      th, td { border: 1px solid var(--border); padding: 0.5rem 0.75rem; text-align: left; }
+      hr { border: 0; border-top: 1px solid var(--border); margin: 2rem 0; }
+      .embed {
+        margin: 1rem 0;
+        aspect-ratio: 16 / 9;
+      }
+      .embed iframe,
+      .embed video {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        display: block;
+      }
+      video.media-block,
+      audio.media-block {
+        display: block;
+        width: 100%;
+        margin: 1rem 0;
+      }
+      audio.media-block {
+        height: auto;
+      }
+      audio.media-inline {
+        vertical-align: middle;
+        max-width: 100%;
+      }
+      figure { margin: 1rem 0; }
+      figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 0.35rem; }
+
+      .rotate-media { margin: 1rem 0; }
+      .rotate-option { display: none; }
+      .rotate-option.is-active { display: block; }
+
+      @media (max-width: 1100px) {
+        .site-shell {
+          grid-template-columns: 1fr;
+          column-gap: 0;
+        }
+        .about-sidebar {
+          grid-column: 1;
+          justify-self: stretch;
+          width: auto;
+          max-width: var(--max);
+          margin: 0 auto;
+          position: static;
+          padding-top: 1rem;
+        }
+        .content-area { grid-column: 1; }
+      }
+    </style>
+    <noscript>
+      <style>
+        .rotate-option:first-child { display: block; }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <SiteBanner />
+    <div class="site-shell">
+      <AboutSidebar />
+      <div class="content-area">
+        <header>
+          <nav aria-label="Main">
+            {links.map((link) => (
+              <a href={link.href} aria-current={isActive(link.href) ? "page" : undefined}>
+                {link.label}
+              </a>
+            ))}
+          </nav>
+        </header>
+        <main>
+          <slot />
+        </main>
+      </div>
+    </div>
+    <script>
+      const randomIndex = (length) => {
+        if (globalThis.crypto?.getRandomValues) {
+          const value = new Uint32Array(1);
+          crypto.getRandomValues(value);
+          return value[0] % length;
+        }
+
+        return Math.floor(Math.random() * length);
+      };
+
+      const pickRotateMedia = () => {
+        document.querySelectorAll("[data-rotate]").forEach((container) => {
+          const options = Array.from(container.children).filter((element) =>
+            element.hasAttribute("data-rotate-option"),
+          );
+
+          if (options.length === 0) return;
+
+          options[randomIndex(options.length)].classList.add("is-active");
+        });
+      };
+
+      const mediaFor = (item) => {
+        if (item.matches("img, video, audio")) return item;
+        return item.querySelector("img, video, audio");
+      };
+
+      const sizeMediaRows = () => {
+        document.querySelectorAll("p.media-row").forEach((row) => {
+          const items = Array.from(row.children).filter((item) =>
+            item.classList.contains("media-row-item"),
+          );
+          if (items.length === 0) return;
+
+          const update = () => {
+            const rowWidth = row.clientWidth;
+            if (!rowWidth) return;
+
+            const gap = parseFloat(getComputedStyle(row).columnGap || "0") || 0;
+            const totalGap = gap * Math.max(0, items.length - 1);
+            const available = Math.max(0, rowWidth - totalGap);
+
+            const metrics = items.map((item) => {
+              const media = mediaFor(item);
+              if (!media) return null;
+
+              if (media.tagName === "AUDIO") {
+                const width = Math.min(available, Math.max(160, media.getBoundingClientRect().width || 240));
+                const height = media.getBoundingClientRect().height || 40;
+                return { kind: "audio", width, height };
+              }
+
+              if (media.tagName === "VIDEO") {
+                if (!media.videoWidth || !media.videoHeight) return null;
+                return { kind: "visual", ratio: media.videoWidth / media.videoHeight };
+              }
+
+              if (!media.naturalWidth || !media.naturalHeight) return null;
+              return { kind: "visual", ratio: media.naturalWidth / media.naturalHeight };
+            });
+
+            if (metrics.some((metric) => metric === null)) return;
+
+            const audioWidth = metrics
+              .filter((metric) => metric.kind === "audio")
+              .reduce((sum, metric) => sum + metric.width, 0);
+            const visualRatios = metrics
+              .filter((metric) => metric.kind === "visual")
+              .map((metric) => metric.ratio);
+            const visualRatioSum = visualRatios.reduce((sum, ratio) => sum + ratio, 0);
+            const audioHeight = metrics
+              .filter((metric) => metric.kind === "audio")
+              .reduce((max, metric) => Math.max(max, metric.height), 0);
+
+            let visualHeight = visualRatioSum > 0 ? (available - audioWidth) / visualRatioSum : 0;
+            if (audioHeight > 0 && visualHeight > 0) {
+              visualHeight = Math.min(visualHeight, audioHeight);
+            }
+            visualHeight = Math.max(0, visualHeight);
+
+            items.forEach((item, index) => {
+              const metric = metrics[index];
+              item.classList.toggle("media-row-fixed", metric.kind === "audio");
+              if (metric.kind === "audio") {
+                item.style.removeProperty("--media-grow");
+                item.style.flex = `0 0 ${metric.width}px`;
+                item.style.width = `${metric.width}px`;
+                return;
+              }
+
+              item.style.width = "";
+              item.style.flex = `0 0 ${visualHeight * metric.ratio}px`;
+              item.style.setProperty("--media-grow", String(metric.ratio));
+            });
+          };
+
+          for (const item of items) {
+            const media = mediaFor(item);
+            if (!media) continue;
+            if (media.tagName === "VIDEO") {
+              media.addEventListener("loadedmetadata", update);
+              media.addEventListener("loadeddata", update);
+            } else if (media.tagName === "IMG") {
+              media.addEventListener("load", update);
+            } else {
+              media.addEventListener("loadedmetadata", update);
+            }
+          }
+
+          if ("ResizeObserver" in window) {
+            const observer = new ResizeObserver(() => update());
+            observer.observe(row);
+          }
+          update();
+        });
+      };
+
+      const setupMedia = () => {
+        pickRotateMedia();
+        sizeMediaRows();
+      };
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", setupMedia, { once: true });
+      } else {
+        setupMedia();
+      }
+    </script>
+  </body>
+</html>
