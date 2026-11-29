@@ -91,6 +91,20 @@ const isActive = (href: string) =>
         display: block;
         height: 2.5rem;
       }
+      p.media-row > .embed.media-row-item {
+        display: block;
+        width: 0;
+        height: auto;
+        margin: 0;
+      }
+      p.media-row > .embed.audio-embed.media-row-item {
+        height: 160px;
+      }
+      p.media-row > iframe.media-row-item {
+        display: block;
+        width: 0;
+        height: auto;
+      }
       p.media-row > .media-row-item.media-row-fixed {
         flex: 0 0 auto;
       }
@@ -213,6 +227,7 @@ const isActive = (href: string) =>
       th, td { border: 1px solid var(--border); padding: 0.5rem 0.75rem; text-align: left; }
       hr { border: 0; border-top: 1px solid var(--border); margin: 2rem 0; }
       .embed {
+        display: block;
         margin: 1rem 0;
         aspect-ratio: 16 / 9;
       }
@@ -316,8 +331,18 @@ const isActive = (href: string) =>
       };
 
       const mediaFor = (item) => {
-        if (item.matches("img, video, audio")) return item;
-        return item.querySelector("img, video, audio");
+        if (item.matches("img, video, audio, iframe")) return item;
+        return item.querySelector("img, video, audio, iframe");
+      };
+
+      const ratioFrom = (value) => {
+        const parts = String(value ?? "")
+          .split("/")
+          .map((part) => Number.parseFloat(part))
+          .filter((part) => Number.isFinite(part) && part > 0);
+        if (parts.length === 2) return parts[0] / parts[1];
+        if (parts.length === 1) return parts[0];
+        return null;
       };
 
       const sizeMediaRows = () => {
@@ -348,6 +373,23 @@ const isActive = (href: string) =>
               if (media.tagName === "VIDEO") {
                 if (!media.videoWidth || !media.videoHeight) return null;
                 return { kind: "visual", ratio: media.videoWidth / media.videoHeight };
+              }
+
+              if (media.tagName === "IFRAME") {
+                if (item.dataset.mediaKind === "audio" || item.classList.contains("audio-embed")) {
+                  const width = Math.min(
+                    available,
+                    Math.max(240, media.getBoundingClientRect().width || 240),
+                  );
+                  const height = media.getBoundingClientRect().height || 160;
+                  return { kind: "audio", width, height };
+                }
+
+                const ratio =
+                  ratioFrom(item.dataset.mediaRatio) ??
+                  ratioFrom(getComputedStyle(item).aspectRatio) ??
+                  16 / 9;
+                return { kind: "visual", ratio };
               }
 
               if (!media.naturalWidth || !media.naturalHeight) return null;
@@ -395,7 +437,7 @@ const isActive = (href: string) =>
             if (media.tagName === "VIDEO") {
               media.addEventListener("loadedmetadata", update);
               media.addEventListener("loadeddata", update);
-            } else if (media.tagName === "IMG") {
+            } else if (media.tagName === "IMG" || media.tagName === "IFRAME") {
               media.addEventListener("load", update);
             } else {
               media.addEventListener("loadedmetadata", update);

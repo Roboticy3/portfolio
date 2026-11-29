@@ -1,11 +1,20 @@
 const isWhitespaceText = (node) => node.type === "text" && node.value.trim() === "";
 
 const isMediaNode = (node) => node.type === "image" || node.type === "imageReference";
-const isHtmlMediaNode = (node) =>
-  node.type === "html" && /<(audio|video)\b/i.test(node.value ?? "");
+
+// Drive embeds are <span class="embed …"><iframe …></iframe></span> wrappers.
+const isEmbedWrapper = (html) =>
+  /^<(?:div|span)\b[^>]*\bclass\s*=\s*(["'])[^"']*\bembed\b[^"']*\1[^>]*>\s*<iframe\b/i.test(html);
+
+const isHtmlMediaNode = (node) => {
+  if (node.type !== "html") return false;
+  const html = node.value ?? "";
+  return /<(audio|video|iframe)\b/i.test(html) || isEmbedWrapper(html);
+};
 
 // A child counts as media when it is an image on its own, an HTML audio/video
-// element, or a link that wraps exactly one image. Returns the media node, or null.
+// element, an embed wrapper, or a link that wraps exactly one image. Returns the
+// media node, or null.
 const mediaIn = (child) => {
   if (isMediaNode(child) || isHtmlMediaNode(child)) return child;
 
@@ -43,9 +52,9 @@ const mediaRowChildren = (paragraph) => {
 
 const addClass = (node, className) => {
   if (node.type === "html") {
-    const tagMatch = node.value.match(/<(audio|video)\b([^>]*)>/i);
+    const tagMatch = node.value.match(/^(\s*)<(span|div|audio|video|iframe)\b([^>]*)>/i);
     if (!tagMatch) return;
-    const [fullTag, tagName, attrs] = tagMatch;
+    const [fullTag, leading, tagName, attrs] = tagMatch;
     const classMatch = attrs.match(/\bclass\s*=\s*(["'])(.*?)\1/i);
     if (classMatch) {
       const classes = classMatch[2].split(/\s+/).filter(Boolean);
@@ -55,7 +64,7 @@ const addClass = (node, className) => {
         `class=${classMatch[1]}${[...classes, className].join(" ")}${classMatch[1]}`,
       );
     } else {
-      node.value = node.value.replace(fullTag, `<${tagName}${attrs} class="${className}">`);
+      node.value = node.value.replace(fullTag, `${leading}<${tagName}${attrs} class="${className}">`);
     }
     return;
   }

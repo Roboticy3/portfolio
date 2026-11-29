@@ -8,13 +8,17 @@ These files live in a public Google Drive folder. The Markdown source uses ordin
 
 ![Awesome Video](https://drive.google.com/file/d/1Fxw7uMU3qeuvJpwKv6aWrNsSEL4BFwlP/view?usp=sharing)
 
-A Google-native video uses a `docs.google.com/videos` URL in Drive's folder listing:
-
-![Native Awesome Video](https://docs.google.com/videos/d/1CxQZOAOp9DTcGOLmDceJ056D0kjizCKphTS8ZWdndbY/edit?usp=drive_web)
-
 The `<style>` marker sizes the iframe wrapper, just like a local game embed:
 
 <style="width:50%;">![Sized Awesome Video](https://drive.google.com/file/d/1Fxw7uMU3qeuvJpwKv6aWrNsSEL4BFwlP/view?usp=sharing)
+
+Two Drive videos on one line sit side by side at equal height:
+
+![Left Awesome Video](https://drive.google.com/file/d/1Fxw7uMU3qeuvJpwKv6aWrNsSEL4BFwlP/view?usp=sharing) ![Right Awesome Video](https://drive.google.com/file/d/1Fxw7uMU3qeuvJpwKv6aWrNsSEL4BFwlP/view?usp=sharing)
+
+Drive video, image, and audio can share a row:
+
+![Row Awesome Video](https://drive.google.com/file/d/1Fxw7uMU3qeuvJpwKv6aWrNsSEL4BFwlP/view?usp=sharing) ![Row image](/media-content-test/example.svg) ![Row audio](/media-content-test/critikal.mp3)
 
 A folder URL is deliberately left alone because only single files are embedded:
 

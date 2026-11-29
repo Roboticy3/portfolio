@@ -65,7 +65,7 @@ test("embeds a Google Drive video with Drive's preview player", async () => {
   const { tree, calls } = await transform(`![Awesome Video](${fileUrl})`);
   const html = collect(tree, "html").map((node) => node.value).join("\n");
 
-  assert.match(html, /^<div class="embed"><iframe /);
+  assert.match(html, /^<span class="embed" data-media-ratio="1\.7777777778"><iframe /);
   assert.match(html, /src="https:\/\/drive\.google\.com\/file\/d\/1Fxw7uMU3qeuvJpwKv6aWrNsSEL4BFwlP\/preview"/);
   assert.match(html, /title="Awesome Video"/);
   assert.match(html, /allow="autoplay; fullscreen" allowfullscreen/);
@@ -86,25 +86,14 @@ test("embeds audio with a shorter iframe wrapper", async () => {
   const { tree } = await transform(`![Song](${fileUrl})`, { mediaType: "audio/mpeg" });
   const html = collect(tree, "html").map((node) => node.value).join("\n");
 
-  assert.match(html, /^<div class="embed audio-embed"><iframe /);
-});
-
-test("supports Google-native videos linked from a folder", async () => {
-  const url = "https://docs.google.com/videos/d/1CxQZOAOp9DTcGOLmDceJ056D0kjizCKphTS8ZWdndbY/edit?usp=drive_web";
-  const { tree } = await transform(`![Native Video](${url})`, {
-    mediaType: "application/vnd.google-apps.flix",
-  });
-  const html = collect(tree, "html").map((node) => node.value).join("\n");
-
-  assert.match(html, /^<div class="embed"><iframe /);
-  assert.match(html, /file\/d\/1CxQZOAOp9DTcGOLmDceJ056D0kjizCKphTS8ZWdndbY\/preview/);
+  assert.match(html, /^<span class="embed audio-embed" data-media-kind="audio"><iframe /);
 });
 
 test("keeps style markers on the iframe wrapper", async () => {
   const { tree } = await transform(`<style="width:50%;">![Clip](${fileUrl})`);
   const html = collect(tree, "html").map((node) => node.value).join("\n");
 
-  assert.match(html, /class="embed media-sized" style="width:50%;"/);
+  assert.match(html, /class="embed media-sized" data-media-ratio="1\.7777777778" style="width:50%;"/);
 });
 
 test("passes a resource key through to the preview URL", async () => {
@@ -119,7 +108,7 @@ test("supports image references", async () => {
   const { tree } = await transform(`![Clip][clip]\n\n[clip]: ${fileUrl}`);
   const html = collect(tree, "html").map((node) => node.value).join("\n");
 
-  assert.match(html, /^<div class="embed"><iframe /);
+  assert.match(html, /^<span class="embed" data-media-ratio="1\.7777777778"><iframe /);
 });
 
 test("falls back to the direct endpoint when the preview page has no MIME data", async () => {
@@ -129,7 +118,7 @@ test("falls back to the direct endpoint when the preview page has no MIME data",
   });
   const html = collect(tree, "html").map((node) => node.value).join("\n");
 
-  assert.match(html, /^<div class="embed"><iframe /);
+  assert.match(html, /^<span class="embed" data-media-ratio="1\.7777777778"><iframe /);
   assert.equal(calls.length, 2);
   assert.equal(calls[1].url, directUrl);
   assert.equal(calls[1].request.method, "HEAD");

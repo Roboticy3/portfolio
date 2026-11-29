@@ -10,7 +10,8 @@
     "repro:game-menu": "node scripts/reproduce-game-menu-bug.mjs",
     "test:game-menu": "node scripts/reproduce-game-menu-bug.mjs --expect-fixed",
     "test:banner": "node scripts/verify-banner.mjs",
-    "test:gdrive": "node --test scripts/remark-google-drive.test.mjs"
+    "test:gdrive": "node --test scripts/remark-google-drive.test.mjs",
+    "test:media-rows": "node --test scripts/remark-block-media.test.mjs"
   },
   "dependencies": {
     "@viz-js/viz": "^3.24.0",

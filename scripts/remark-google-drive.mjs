@@ -173,7 +173,16 @@ function embedHtml(node, { kind, src }) {
   if (kind === "document") extraClasses.push("document-embed");
   const classes = escapeHtml(classesFor(node, extraClasses).join(" "));
 
-  return `<div class="${classes}"${styleAttribute(node)}><iframe src="${escapeHtml(src)}" title="${title}" loading="lazy" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`;
+  // Media rows use these hints to give each embed a layout ratio before the
+  // iframe has loaded. Audio has no visual ratio and is sized as a fixed item.
+  const dataAttributes =
+    kind === "audio"
+      ? ` data-media-kind="audio"`
+      : ` data-media-ratio="${kind === "document" ? "1.3333333333" : "1.7777777778"}"`;
+
+  // A <span> keeps the wrapper valid inside the <p> used for media rows; it is
+  // displayed as a block by the shared .embed styles.
+  return `<span class="${classes}"${dataAttributes}${styleAttribute(node)}><iframe src="${escapeHtml(src)}" title="${title}" loading="lazy" allow="autoplay; fullscreen" allowfullscreen></iframe></span>`;
 }
 
 function walk(node, callback) {

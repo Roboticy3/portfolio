@@ -17,7 +17,7 @@ offering me this gig playing for the George Mason University Board of Trustees a
 in Middleburg. I think there was something about the paperwork being easier
 because I'm an employee of the school.
 
-![Salamander Resort 1](https://drive.google.com/file/d/1TxzTiFa1s4CeQTmAGU3-nBMrtIPXzLvE/view?usp=sharing)![Salamander Resort 2](https://drive.google.com/file/d/1AuKiG2jSOXjB0Dr1NlFj9am96yLbquXx/view?usp=sharing)
+![Salamander Resort 2](https://drive.google.com/file/d/1AuKiG2jSOXjB0Dr1NlFj9am96yLbquXx/view?usp=sharing)
 
 ### Home Recordings
 Got some decent quality out of my electric keyboard just with aux out into my

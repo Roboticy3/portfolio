@@ -133,6 +133,16 @@ Here is a larger inline image <style="width:120px;">![chart](/media/chart.png) i
 
 Images that sit alone in their own paragraph are treated as standalone block media and keep their normal size.
 
+### Rows of media
+
+Put two or more media items on the same line to place them side by side. Images, local audio/video, and Google Drive embeds can be mixed freely:
+
+```md
+![Left video](https://drive.google.com/file/d/FILE_ID/view) ![Right image](/media/example.jpg)
+```
+
+Automatic sizing gives visual items the same height, with each width proportional to its aspect ratio. Audio keeps a fixed control width and caps the height of the visual items. An item with a `<style>` size opts out of automatic sizing.
+
 ### Downloadable media links
 
 Links that point into a local media folder are rendered with the `download` attribute:
@@ -153,7 +163,7 @@ Public Google Drive **files** can be embedded with ordinary Markdown image synta
 
 During the build, the file's MIME type is read from Drive's preview page (with the direct download endpoint as a fallback). Images become `<img>` elements using Drive's thumbnail endpoint; videos, audio, and native Drive files use Drive's own `/preview` iframe because Google blocks cross-origin `<video>`/`<audio>` requests. Alt text becomes the embed title, `<style>` markers size the embed wrapper, and a `resourcekey` in the sharing URL is preserved. Folder URLs are not expanded. Files must be shared as "Anyone with the link"; if Google does not report a supported MIME type, the original link is left unchanged.
 
-Run `npm run test:gdrive` for the offline unit tests, or open `/google drive/` with `npm run dev -- --test` for a browser check against a live public file.
+Drive embeds work in media rows with images and local media. Run `npm run test:gdrive` and `npm run test:media-rows` for the offline unit tests, or open `/google drive/` with `npm run dev -- --test` for a browser check against a live public file.
 
 ## Local development
 
