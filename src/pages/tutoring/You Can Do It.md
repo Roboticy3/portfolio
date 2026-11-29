@@ -22,7 +22,51 @@ Stress is not a game. Though it exhibits some game-like properites. Stress is a 
 do to survive in school. If you expend too much stress, you will burn out. 
 
 Burning out bad news. ([1](https://doi.org/10.1016/j.ssaho.2026.102441)) It can
-cause students to develop "maladaptive coping strategies," which is a nice way
-to say the student learns to numb themselves with social media, or even drugs,
-just so they can afford to keep burning out and expending more stress to get
-through school.
+cause students to develop maladaptive coping strategies, better known as bad
+habits or "avoidant" behaviors.
+
+I definitely burned out a lot in school, and felt many of the negative effects of
+it first hand. I have also had many experiences that weren't stressful at all,
+but just as successful. The stress is not necessary.
+
+One of my goals for this website is to have a platform to build out one particular
+game that I play a lot in lessons. In this game, the student has some strict
+amount of time to pick a "tactic", then some amount of time to implement the
+tactic. This repeats until they believe they have fully solved the problem.
+
+The amount of time per step will vary for each student. The best learning happens
+when the student has a little more time than they need. I can show them the
+stopwatch on my phone and show them that they are over-exerting themselves. Math
+is not a competition of strength. I try to calibrate the timing to work like this
+for each student, then work down towards a goal of 30 seconds.
+
+If a student gets faster than 30 seconds, then the problems need to be harder.
+
+There are a lot of strengths to this design. The tactic step ensures that the
+student is always clear about what their goals are and grows skills in being able
+to communicate those goals. The shorter time scales are great practice for taking
+tests. I've also been experimenting with encouraging students to catch their
+own mistakes as a tactic. A "sanity check" tactic and a "check my work" tactic.
+
+The game is also good because it gives me purpose as a human and as an adult. A
+lot of learning these days can be done with diligent googling and playing with
+online graphing calculators. Not to mention Khan Academy and similar programs. At
+each step in this process, I, or whoever is standing in as the "game master" is
+the arbiter of the rules. I must accept each tactic presented by the student
+before they implement it. Additionally, when the student "loses" (runs out of time),
+we stop, and go through the problem step by step in a more traditional lecture format. 
+And when the student writes a step incorrectly, it's up to me to detect this, and
+silently deduct from the time they have for future tactics.
+
+The main weakness of the game is that the timer can, and has, encouraged stress.
+The student will expend stress to meet the demands of the timer. This is not
+ideal for a learning environment, and mostly requires more practice from me about
+when and where to change the time scale.
+
+One of my goals for the game, which I am starting to see in action now, is to
+create detachment between the student and the math. This necessarily removes
+stress, especially for students who may attach personal worth to their ability.
+Because the student has limited time, they don't have time to view the problem
+as an "opponent" or an "obstacle." No matter what they do, it gets solved in a
+decent amount of time, whether by them or by both of us. My hope is to continue
+refining the game and its rules in this direction.
