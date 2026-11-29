@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import remarkFallbackImages from "./scripts/remark-fallback-images.mjs";
 import remarkRotateMedia from "./scripts/remark-rotate-media.mjs";
 import remarkEmbedStyles from "./scripts/remark-embed-styles.mjs";
+import remarkGoogleDrive from "./scripts/remark-google-drive.mjs";
 import remarkAboveBanner from "./scripts/remark-above-banner.mjs";
 import remarkBlockMedia from "./scripts/remark-block-media.mjs";
 import remarkLocalLinks from "./scripts/remark-local-links.mjs";
@@ -42,6 +43,7 @@ export default defineConfig({
       remarkRotateMedia,
       remarkAboveBanner,
       remarkEmbedStyles,
+      remarkGoogleDrive,
       [remarkLocalEmbed, { games: discoverGames(publicDir) }],
       remarkMediaEmbeds,
       remarkDownloadLinks,

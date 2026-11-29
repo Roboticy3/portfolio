@@ -9,7 +9,7 @@ date: "2026-11-17"
 
 [Moon Science (download only. boo!!)](https://roboticy3.itch.io/moon-science)
 
-[Alternate Moon Science download](media/moon-science.zip)
+[Alternate Moon Science download](https://drive.google.com/file/d/13YvlnUXmDIf7kKdKfEEmsdpSKISaoThA/view?usp=sharing)
 
 Lageta and Moon Science were long term undergraduate research projects I did developing games. By all conventional measures, they are not very good research projects or software projects. But, for solo undergraduate projects, they were fairly technically impressive, and shaped me into the type of developer I am today. This essay serves as a reflection on the projects together, starting with Lageta and ending with Moon Science.
 

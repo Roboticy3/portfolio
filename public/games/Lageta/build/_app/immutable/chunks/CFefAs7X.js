@@ -1,0 +1,1 @@
+function c(e,n,t){if(e===void 0)return t();let r;const o=e.getItem(n);try{return r=JSON.parse(o||""),Object.assign(t(),r)}catch{return console.log("failed to load",n,", creating new one"),t()}}export{c as p};

@@ -45,3 +45,5 @@ The `pages/media rows.md` page tests multiple images on one line. With no other 
 `pages/games/embedded game.md` tests local site embeds. An ordinary Markdown image pointing at `/games/Lageta/build/` becomes an iframe for the static site under `public/games/Lageta/build/`. It also checks that the `<style>` marker sizes the iframe wrapper.
 
 `pages/download links.md` and `pages/games/download links.md` test downloadable media links. They use the zip fixture in `public/media-content-test/zip` and cover relative, absolute, and nested-page URLs; ordinary page, external, and image links stay unchanged.
+
+`pages/google drive.md` tests public Google Drive file embeds. An ordinary Markdown image pointing at a Drive sharing URL reads the file's MIME type during the build and becomes an `<img>`, `<video>`, or `<audio>` element; the `<style>` marker works as it does for local media. Folder URLs are intentionally left untouched. This page needs network access to Drive.

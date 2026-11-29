@@ -9,7 +9,8 @@
     "preview": "node scripts/astro.mjs preview",
     "repro:game-menu": "node scripts/reproduce-game-menu-bug.mjs",
     "test:game-menu": "node scripts/reproduce-game-menu-bug.mjs --expect-fixed",
-    "test:banner": "node scripts/verify-banner.mjs"
+    "test:banner": "node scripts/verify-banner.mjs",
+    "test:gdrive": "node --test scripts/remark-google-drive.test.mjs"
   },
   "dependencies": {
     "@viz-js/viz": "^3.24.0",

@@ -143,6 +143,18 @@ Links that point into a local media folder are rendered with the `download` attr
 
 Both `media/` and `media-content-test/` (sandbox) paths are recognised, relative or absolute. Relative media paths resolve from the site root so nested pages link to the right file, and query strings and anchors are preserved.
 
+### Embedding Google Drive media
+
+Public Google Drive **files** can be embedded with ordinary Markdown image syntax — no special marker is needed:
+
+```md
+![My video](https://drive.google.com/file/d/FILE_ID/view?usp=sharing)
+```
+
+During the build, the file's MIME type is read from Google's direct download endpoint and the link becomes an `<img>`, `<video>`, or `<audio>` element, just like a local media file. Alt text becomes the media label, `<style>` markers work as usual, and a `resourcekey` in the sharing URL is preserved. Folder URLs are not expanded. Files must be shared as "Anyone with the link"; if Google does not report a supported MIME type, the original link is left unchanged.
+
+Run `npm run test:gdrive` for the offline unit tests, or open `/google drive/` with `npm run dev -- --test` for a browser check against a live public file.
+
 ## Local development
 
 Requirements: [Node.js](https://nodejs.org/) (v18+ recommended).

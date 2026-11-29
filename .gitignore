@@ -11,5 +11,4 @@ pnpm-debug.log*
 .env.*
 
 # temp fix for lfs stuff while I get cdn running
-public/**
 Ableton/**
