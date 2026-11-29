@@ -151,7 +151,7 @@ Public Google Drive **files** can be embedded with ordinary Markdown image synta
 ![My video](https://drive.google.com/file/d/FILE_ID/view?usp=sharing)
 ```
 
-During the build, the file's MIME type is read from Google's direct download endpoint and the link becomes an `<img>`, `<video>`, or `<audio>` element, just like a local media file. Alt text becomes the media label, `<style>` markers work as usual, and a `resourcekey` in the sharing URL is preserved. Folder URLs are not expanded. Files must be shared as "Anyone with the link"; if Google does not report a supported MIME type, the original link is left unchanged.
+During the build, the file's MIME type is read from Drive's preview page (with the direct download endpoint as a fallback). Images become `<img>` elements using Drive's thumbnail endpoint; videos, audio, and native Drive files use Drive's own `/preview` iframe because Google blocks cross-origin `<video>`/`<audio>` requests. Alt text becomes the embed title, `<style>` markers size the embed wrapper, and a `resourcekey` in the sharing URL is preserved. Folder URLs are not expanded. Files must be shared as "Anyone with the link"; if Google does not report a supported MIME type, the original link is left unchanged.
 
 Run `npm run test:gdrive` for the offline unit tests, or open `/google drive/` with `npm run dev -- --test` for a browser check against a live public file.
 

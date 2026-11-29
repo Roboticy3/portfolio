@@ -2,9 +2,12 @@
 //
 //   ![My video](https://drive.google.com/file/d/FILE_ID/view?usp=sharing)
 //
-// The file's MIME type is read from Google's direct download endpoint during
-// the build, then the image node is rewritten to the matching <img>, <video>,
-// or <audio> element. Only public "anyone with the link" files are supported.
+// Google blocks cross-origin <video>/<audio> src requests with ORB, so videos,
+// audio, and native Drive files are embedded with Drive's own /preview iframe.
+// Images use Drive's thumbnail endpoint, which allows cross-origin <img> loads.
+//
+// The MIME type comes from Drive's preview page ("docs-dm"), falling back to
+// the direct download endpoint's Content-Type header.
 
 const allowedHosts = new Set([
   "drive.google.com",
@@ -13,6 +16,7 @@ const allowedHosts = new Set([
 ]);
 
 const fileIdPattern = /^[\w-]{10,}$/;
+const mimePattern = /"docs-dm"\s*:\s*"([^"]+)"/;
 const defaultCache = new Map();
 
 const escapeHtml = (value) =>
@@ -24,10 +28,31 @@ const escapeHtml = (value) =>
 
 const identifierKey = (identifier) => String(identifier ?? "").trim().toLowerCase();
 
-const directUrl = ({ id, resourceKey }) => {
-  const params = new URLSearchParams({ id, export: "view" });
+const withResourceKey = (params, resourceKey) => {
   if (resourceKey) params.set("resourcekey", resourceKey);
+  return params;
+};
+
+const viewUrl = ({ id, resourceKey }) => {
+  const params = withResourceKey(new URLSearchParams(), resourceKey);
+  const suffix = params.toString();
+  return `https://drive.google.com/file/d/${id}/view${suffix ? `?${suffix}` : ""}`;
+};
+
+const previewUrl = ({ id, resourceKey }) => {
+  const params = withResourceKey(new URLSearchParams(), resourceKey);
+  const suffix = params.toString();
+  return `https://drive.google.com/file/d/${id}/preview${suffix ? `?${suffix}` : ""}`;
+};
+
+const directUrl = ({ id, resourceKey }) => {
+  const params = withResourceKey(new URLSearchParams({ id, export: "view" }), resourceKey);
   return `https://drive.usercontent.google.com/download?${params}`;
+};
+
+const thumbnailUrl = ({ id, resourceKey }) => {
+  const params = withResourceKey(new URLSearchParams({ id, sz: "s4000" }), resourceKey);
+  return `https://drive.google.com/thumbnail?${params}`;
 };
 
 function parseDriveFileUrl(url) {
@@ -51,6 +76,9 @@ function parseDriveFileUrl(url) {
 
   if (segments[0] === "file" && segments[1] === "d") {
     id = segments[2] ?? null;
+  } else if (segments[0] === "videos" && segments[1] === "d" && host === "docs.google.com") {
+    // Google-native videos in a Drive folder link here instead of /file/d/.
+    id = segments[2] ?? null;
   } else if (["open", "uc", "download", "thumbnail"].includes(segments[0])) {
     id = parsed.searchParams.get("id");
   }
@@ -65,17 +93,30 @@ async function mediaTypeFor(file, fetchImpl, cache, warn) {
 
   if (!cache.has(key)) {
     const lookup = (async () => {
-      const options = { method: "HEAD" };
+      const options = { headers: { Accept: "text/html" } };
       if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
         options.signal = AbortSignal.timeout(10000);
       }
 
-      const response = await fetchImpl(directUrl(file), options);
-      if (!response.ok) {
-        throw new Error(`Google Drive returned ${response.status} for ${file.id}`);
+      // The preview page reports Drive's own MIME type, including for large
+      // files that the direct endpoint hides behind a virus-scan warning.
+      const previewResponse = await fetchImpl(viewUrl(file), options);
+      if (previewResponse.ok && typeof previewResponse.text === "function") {
+        const match = (await previewResponse.text()).match(mimePattern);
+        if (match?.[1]) return match[1].trim().toLowerCase();
       }
 
-      const contentType = response.headers?.get?.("content-type");
+      // Fallback for files whose preview page does not expose docs-dm.
+      const directResponse = await fetchImpl(directUrl(file), {
+        ...options,
+        method: "HEAD",
+        headers: undefined,
+      });
+      if (!directResponse.ok) {
+        throw new Error(`Google Drive returned ${directResponse.status} for ${file.id}`);
+      }
+
+      const contentType = directResponse.headers?.get?.("content-type");
       if (!contentType) {
         throw new Error(`Google Drive did not report a MIME type for ${file.id}`);
       }
@@ -93,14 +134,29 @@ async function mediaTypeFor(file, fetchImpl, cache, warn) {
   return cache.get(key);
 }
 
-const isRenderableMedia = (mediaType) =>
-  Boolean(mediaType && /^(?:image|video|audio)\//.test(mediaType));
+// Returns how a MIME type should be rendered, or null for unsupported files.
+function mediaKind(mediaType) {
+  if (!mediaType) return null;
+  if (mediaType.startsWith("image/")) return "image";
+  if (
+    mediaType.startsWith("video/") ||
+    mediaType === "application/vnd.google-apps.flix" ||
+    mediaType === "application/vnd.google-apps.video"
+  ) {
+    return "video";
+  }
+  if (mediaType.startsWith("audio/")) return "audio";
+  if (mediaType === "application/pdf" || mediaType.startsWith("application/vnd.google-apps.")) {
+    return "document";
+  }
+  return null;
+}
 
-const classAttribute = (node) => {
+function classesFor(node, extraClasses) {
   const existing = node.data?.hProperties?.className;
   const classes = Array.isArray(existing) ? existing : existing ? [existing] : [];
-  return classes.length > 0 ? ` class="${escapeHtml(classes.join(" "))}"` : "";
-};
+  return [...new Set([...extraClasses, ...classes])];
+}
 
 const styleAttribute = (node) => {
   const style = node.data?.hProperties?.style;
@@ -109,23 +165,15 @@ const styleAttribute = (node) => {
     : "";
 };
 
-function mediaHtml(node, src, mediaType) {
+function embedHtml(node, { kind, src }) {
   const label = node.alt?.trim();
-  const labelAttribute = label
-    ? ` aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"`
-    : "";
-  const attributes = `${labelAttribute}${classAttribute(node)}${styleAttribute(node)}`;
-  const escapedSrc = escapeHtml(src);
+  const title = label ? escapeHtml(label) : "Google Drive media";
+  const extraClasses = ["embed"];
+  if (kind === "audio") extraClasses.push("audio-embed");
+  if (kind === "document") extraClasses.push("document-embed");
+  const classes = escapeHtml(classesFor(node, extraClasses).join(" "));
 
-  if (mediaType.startsWith("video/")) {
-    return `<video src="${escapedSrc}" controls playsinline preload="metadata"${attributes}></video>`;
-  }
-
-  if (mediaType.startsWith("audio/")) {
-    return `<audio src="${escapedSrc}" controls preload="metadata"${attributes}></audio>`;
-  }
-
-  return null;
+  return `<div class="${classes}"${styleAttribute(node)}><iframe src="${escapeHtml(src)}" title="${title}" loading="lazy" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`;
 }
 
 function walk(node, callback) {
@@ -145,9 +193,13 @@ export default function remarkGoogleDrive(options = {}) {
     if (!file) return null;
 
     const mediaType = await mediaTypeFor(file, fetchImpl, cache, warn);
-    if (!isRenderableMedia(mediaType)) return null;
+    const kind = mediaKind(mediaType);
+    if (!kind) return null;
 
-    return { mediaType, src: directUrl(file) };
+    return {
+      kind,
+      src: kind === "image" ? thumbnailUrl(file) : previewUrl(file),
+    };
   };
 
   return async (tree) => {
@@ -162,11 +214,12 @@ export default function remarkGoogleDrive(options = {}) {
       pendingDefinitions.push(
         (async () => {
           const mediaType = await mediaTypeFor(file, fetchImpl, cache, warn);
-          if (!isRenderableMedia(mediaType)) return;
+          const kind = mediaKind(mediaType);
+          if (!kind) return;
 
-          node.url = directUrl(file);
+          node.url = kind === "image" ? thumbnailUrl(file) : previewUrl(file);
           definitions.set(identifierKey(node.identifier), {
-            mediaType,
+            kind,
             src: node.url,
           });
         })(),
@@ -196,12 +249,12 @@ export default function remarkGoogleDrive(options = {}) {
 
           if (!info) return child;
 
-          if (child.type === "image" && info.mediaType.startsWith("image/")) {
+          if (child.type === "image" && info.kind === "image") {
             child.url = info.src;
             return child;
           }
 
-          const html = mediaHtml(child, info.src, info.mediaType);
+          const html = embedHtml(child, info);
           return html ? { type: "html", value: html } : child;
         }),
       );
