@@ -1,3 +1,9 @@
+---
+layout: ../../layouts/MarkdownLayout.astro
+title: "Home Server Adventures"
+description: "In which Pablo makes some ill informed decisions about his home server.""
+---
+
 I'm not sure how you will be viewing this page.
 
 Originally, I wanted to self host it from a machine. I invested in a refurbished computer from ebay. The goal, over a standard hosting solution, was to have more control over my website.
