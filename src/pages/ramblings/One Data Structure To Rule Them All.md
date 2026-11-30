@@ -120,11 +120,11 @@ Let's try to make a different decision. Say.. The document is an entity. Well, e
 
 Compare that to object oriented programming, where the document class would likely become a powerful point in the design as questions of who "owns" what actions come into play. The result is one heavy document class surrounded by boilerplate helpers.
 
-> I'm not someone who thinks object oriented code is complete crap, but I do find it a lot easier to mess up than ECS. I should say, this special framework doesn't make you invincible, either. No matter what your approach is, it always helps to sketch out the plan for a software on paper or a digital diagram first.
+> I'm not someone who thinks object oriented code is complete crap, but I do find it a lot easier to mess up than ECS. OOP and ECS are also not at all incompatible. Unreal Engine is an example of this. I should say, this special framework doesn't make you invincible, either. No matter what your approach is, it always helps to sketch out the plan for a software on paper or a digital diagram first.
 ## Other considerations
 ECS architectures often hide the systems part from the programmer. A common system is a system that gets a component c of type T implementing a function f, and calls f(c). This is your `update` and `_process` loops in scripted game engines. The scripts are components, and the script functions that "run every frame" are really being invoked by an "update system," which collects all scripts each frame and runs them.
 
-Another common shortcut is to search the "world" (the collection of all entities and components) by their entities, instead of their components, and even give entities full memory management priveledges of their components. This is acceptable but has performance impacts when the number of entities increases into the thousabds, or tens of thousands, because the program has to do more work to locate and manage each individual component. The "better" approach is to have one flat list or memory pool for each component type, and have the systems query these pools directly. Speaking from experience, this approach is much harder to implement, though there are options out there who do it for you.
+Another common shortcut is to search the "world" (the collection of all entities and components) by their entities, instead of their components, and even give entities full memory management privileges of their components. This is acceptable but has performance impacts when the number of entities increases into the thousabds, or tens of thousands, because the program has to do more work to locate and manage each individual component. The "better" approach is to have one flat list or memory pool for each component type, and have the systems query these pools directly. Speaking from experience, this approach is much harder to implement, though there are options out there who do it for you.
 
 ECS is usually supported by other concepts, such as a recourse loader to store objects which should be accessible across multiple systems regardless of components, or "schedules", prebuilt events for systems to attach to.
 # Bevy and Rust
@@ -134,13 +134,13 @@ A good Rust library should leave you with new understanding and a small amount o
 
 Lexing is a processing step in a compiler that turns text into tokens. My lex made a distinction between "meaningful" and not meaningful tokens by deciding which tokens would keep a slice of the original text that produced them. However, this distinction should not be made during lexing. Simply in how Logos asks the programmer to define tokens, this truth is revealed, and I saw what I was doing wrong. It's like, there's self documenting code, then there's code that's so self documenting it documents *your* code, fixes a bug, and reviews the PR for you on the way out. Amazing.
 
-Using Bevy was a similar process for ECS. They make the additional limitation that only one component of type T can be attached to any 1 entity (for example, the two square components attached to e3 above would actually be invalid here) allowing for some supremely clean queries. I don't recommend Bevy for large game development projects, because they don't have a (good) out of the box solution for serialization and deserialization as of writing, but definitely worth a weekend or game jam.
+Using Bevy was a similar process for ECS. They make the additional limitation that only one component of type T can be attached to any 1 entity (for example, the two square components attached to e3 above would actually be invalid in Bevy) allowing for some supremely clean system. I don't recommend Bevy for large game development projects, because they don't have a (good) out of the box solution for serialization and deserialization as of writing, but definitely worth a weekend or game jam.
 # SQL
 One insecurity I have as someone who makes videogames is not being taken seriously as a software developer.
 
 Making videogames has a lot of overlap with software development, but is not the same. Most notably, the common suite of tools starts and ends at git, linux, basic administration tools and some programming languages. If you put a career software developer into the Godot editor, Blender, or, God forbid, Hammer, the raw UI flakiness eminating from these cursed tools would burn them like a vampire in the sun. Conversely, if you went to your local furry convention and nabbed a game developer, then put them in a cubicle at a tech contractor, the dense organization, buearocracy, and structure of the job would slowly drive them to the point of running and hiding in a cabin in the woods and only communicating with the outside world over RSS Feed.
 
-I'm exaggerating slightly. But I've spoken with many people in tech who think that game development is unapproachable to them, and vice versa. I disagree. My proof is that you've all secretly been using the same data structure the whole time. 
+I'm exaggerating slightly. But I've spoken with many people in tech who think that game development is unapproachable to them, and vice versa. I disagree. My proof is that you've all secretly been using a (similar) data structure the whole time. 
 
 Bear with me. 
 ## Injection
@@ -187,15 +187,13 @@ If the answer to any of the above is "yes," then ECS wisdom says that A should n
 ## Nesting
 Second, is A deeply nested in the class composition tree of the software? Is it possible to nest it less and still retrieve instances of A where necessary?
 
-By "composition tree" I mean the UML diagrams of your software with only the composition arrows shown: the composition relationships between all classes in the system.
+By "composition tree" I mean the UML diagrams of your software with only the composition arrows shown: the composition relationships between all classes in the architecture.
 
 Deep nesting is when A is composed by B, B is composed by C, C is composed by D, and so on. Many, many compositions before a top-level is reached. Composition, ideally, is "lax" in that the composing class doesn't do much to manage the composed class. In some cases, the composed member is public, or at least has exposed getter and setter methods. So, if composition is nested like this, and A represents a behavior that B relies on, and C relies on B, and D on C, then one method call to an instance of D might result in 4 dereferences just to basically "unwrap" the instance of A somewhere down the chain, and return the result of that behavior to the caller.
 
 Instead, it's much more sane to have A, B, C, D, ... as all same-level classes in the composition hierarchy, and some kind of singleton or accessor system for gathering them. When D relies in A, it can ask for temporary access to A directly, call the method it needs, then let go of A for use by others. 
 
 This also simplifies the process of adding behaviors: simply add an instance of a class F to the same level, and its ready to start accessing existing behaviors. 
-
-Of course, you can't use singletons for everything. Some people rightly reject singletons altogether. You can achieve a similar effect as above by having A, B, C, D, ... referece a "parent" (entity), p, which references all of their instances. This serves the same role as the singleton without actually being a singleton. You will also inevitably get some nested composition, and that's fine, especially when the main "behavior" of a nested class is to store data.
 
 I see many game projects organized particularly under this second principle. Both class diagrams and file folder organization, it appears some developers have taken to the "flat hierarchy," and that is a property taken from ECS.
 

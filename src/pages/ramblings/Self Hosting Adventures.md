@@ -57,7 +57,7 @@ It turns out there's actually a "community script" database for Proxmox users, a
 Adding Nginx was, somehow, more difficult than last time. Nginx didn't work on the container for a distinct, equally esoteric reason to the reason it didn't work on the VM. Some installations of Nginx are so.. screwy.. that they don't reference their own config files correctly, and you have to change weirder, deeper config files to point config files to other config files. That took a good while to figure out.
 
 Currently, we're back where we started with the first machine. A Forgejo server hosted with https using Nginx. The certification is done using Lets Encrypt. Let's see if I can turn this project into something valuable.
-# Part 3. Tutorial - How to turn your laptop into a scalable forge server.
+# Part 3. Tutorial - How to turn your laptop into a (not) scalable forge server.
 [Forgejo](https://forgejo.org/) is an alternative to GitHub which can be self-hosted. The appeal is that you can place your code on computers which you own instead of Microsoft. It's still good to have mirrors on GitHub for the sake of backing up your data, but working within a Forgejo server can give you access to premium features you might not otherwise have on GitHub, including workers, pages, and wikis on private repos. Whether you're making a basement startup or just want another place to keep your code, it's a good option.
 
 This guide covers installing forgejo, and exposing it to the public internet. If you just want forgejo on your home network, Steps 1-3 are enough for you.
@@ -70,6 +70,8 @@ Restrictions:
 Goals:
  - Learn the basics of Proxmox
  - Learn the basics of home server deployment
+
+This setup is relatively frictionless zero to public hosting. It is, however, jank as hell. I would recommend following as an exercise. Steps 1 through 3 are particularly good. Then, do your own research into domains and exposing things to the public web to find the right solution for you.
 
 **Step 1: Installation**
 Download [Proxmox VE](https://www.proxmox.com/en/downloads/proxmox-virtual-environment/iso) and install it to a USB drive using [Rufus](https://rufus.ie/en/#download). This turns the USB drive into "bootable media," which a computer can use to power on instead of its regular operating system. That stick will later overwrite whatever is on the computer, so back up important stuff.
