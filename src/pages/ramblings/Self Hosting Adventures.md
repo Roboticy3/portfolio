@@ -515,9 +515,40 @@ Whether you went with approach 5-A or 5-B, the following checks should pass from
 
 And of course, opening your browser and connecting to `<your domain>` should open the forgejo web interface, fully functional and configured. Remember your admin credentials! And don't forget to add your friends to the server so you can get to forging some cool software together.
 # Part 4. Conclusion
-I hope this guide helps someone.
+I hope this guide helps someone. But if I had to add something, absolutely don't
+forward ports!
+
+I got DDOS'd immediately. My cybersec professor would be dissappointed in me. Sorry, Chapman. I
+remember researching for this project and seeing advice on forums not to do this,
+and promptly igoring it. 
+
+That does point to an issue with my hubris here. I took cybersecurity in college.
+It seems to have given me the delusion that I knew what a server was. My professor
+was a big advocate for adding a course on networking to the core curriculum for
+computer science. There was a window of time where I could have taken this
+networking course, and I didn't.
+
+A lot of the basic tools that slowed me down a lot in this process were tools I
+would have learned in and out if I took that class. No stopping to look up what
+`curl -I` does or `curl -L`.
+
+Finally, the hardware side of this project continues to stress me out. As I mentioned earlier, my plan was to gather some compute I had acquired on the cheap and add it to the cluster. I still
+have a lot of (not working) computers lying around, taking up space. Sometimes,
+more parts come in from Ebay. I tinker with them, realize I made some, somehow
+new error in how I ordered them, and return or resell them each time. I do not have
+the strength of knowledge nor the strength of character to weild these magic
+items. That's why I recommend reusing an old computer. As long as it turns on,
+you really are saving yourself a lot of time. And if you do delve into the depths
+of the Optiplexes and the Elitedesks of the world, just know there are much
+scarier things on this earth than ATX form factor and BIST power supplies.
 
 Some good guidelines for IT that I learned in this process, since this was my first big home IT project:
  - Don't edit config files if you can avoid it. It's a deep rabbit hole and usually not very rewarding.
  - Spend as much time as possible researching how to do things relative to actually doing things. Many people spend a lot of time making things easy, then not a lot of time putting their solutions out there and making them accessible. The Proxmox community scripts for example. That page isn't linked anywhere on the dashboard, despite it clearly being an integral part of how users are supposed to interact with the tool.
  - There's definitely a portion of people in IT that *like* things being complicated. Whether it's for security, or security, or security, all of the strange complexity that I faced here arose from decisions made by people. That highlights the value of finding tools which not only are simple, but have developer communities which value simplicity. When you decide to make something stupidly complicated, you are taking life force away from potentially millions of people. It is harmful. To me. Some things are complicated for a reason, but I get the sense that a lot of steps here could have been slimmed down. Conciseness is King, not power.
+
+I'm used to everything in my life being a complete failure. So, all things
+considered, this project went relatively well. I didn't lose money, the
+DDOSing went away after I restarted my router a few times, and I know how to set
+up a home server on a VPN like Tailscale in a pinch. While that isn't quite what
+I imagined- a real, publicly accessible server -it's economical and functional.
