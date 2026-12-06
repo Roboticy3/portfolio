@@ -4,7 +4,7 @@ title: ""
 description: "Personal site and notes"
 ---
 
-<above-banner>![\[Game goes here\]](aa)
+<above-banner>![\[Space reserved for game.\]](aa)
 <above-banner># Welcome to my personal page
 
 To the side is a software development resume, but this is also a place where you
@@ -15,15 +15,14 @@ to call this an "evolving landscape". I'll be treating it
 like one of my game projects, with little secrets and surprised all over the
 place.
 
-As a game developer, I like make experiences out of unusual and surprising
+As a game developer, I like design experiences with unusual and surprising
 systems. As a programmer, I like to make said systems and make them work.
 
 As a tutor, I use the game design experience to find what makes students tick,
 and design exercises that appeal to their interests, as much as the subject asks
 them to step out of their comfort zone.
 
-As a pianist, I like blues and old jazz the most, but I also play a lot of latin,
-and I'll definitely be posting all my Danilo Perez charts here.
+As a pianist, I like blues and old jazz the most, but I also play a lot of latin.
 
 # Welcome to my personal page (for programmers)
 The central conceit of this site is that it uses a custom extended markdown
