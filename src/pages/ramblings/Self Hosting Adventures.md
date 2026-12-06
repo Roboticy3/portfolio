@@ -1,7 +1,7 @@
 ---
 layout: ../../layouts/MarkdownLayout.astro
 title: "Home Server Adventures"
-description: "In which Pablo makes some ill informed decisions about his home server.""
+description: "In which Pablo makes some ill informed decisions about his home server."
 ---
 
 I'm not sure how you will be viewing this page.
