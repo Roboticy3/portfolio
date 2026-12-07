@@ -63,10 +63,15 @@ The student will expend stress to meet the demands of the timer. This is not
 ideal for a learning environment, and mostly requires more practice from me about
 when and where to change the time scale.
 
+So, what can I do? More importantly, what can you do if you're stressing out too much over a class?
+
 One of my goals for the game, which I am starting to see in action now, is to
-create detachment between the student and the math. This necessarily removes
-stress, especially for students who may attach personal worth to their ability.
-Because the student has limited time, they don't have time to view the problem
-as an "opponent" or an "obstacle." No matter what they do, it gets solved in a
-decent amount of time, whether by them or by both of us. My hope is to continue
+create detachment between the student and the math. The tactics are only tactics. The goal is to play them, not to surmount them or "beat" them. This necessarily removes some
+stress, especially for students who attach personal worth to their ability.
+Because the student has limited time, they find, with guidance, that they don't have time to waste internalizing the problem
+as an "opponent" or an "obstacle." My hope is to continue
 refining the game and its rules in this direction.
+
+On your own, I don't know you. But if you find a problem or concept uncomfortable or stressful, try to figure out why. What about it doesn't work for you? How should it work? We live in a fantastic time for querying the wider world with these questions. Even ones that seem dumb. Why doesn't addition work in this way, Gemini? What is the difference between my expected line and the actual line, graphing calculator? Yes, this is more work, more energy to expend towards the class, but you can do it without expending stress. Basically, if you need stress to solve the problem, the goal is not to solve the problem anymore, the goal is to learn what's missing.
+
+Obviously, that doesn't apply to tests. But hopefully this helps for studying. You are not dumb for needing, or simply using, more time.
