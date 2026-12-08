@@ -29,7 +29,7 @@ It's the next day. My ideal with this project is to not fall into loops. One way
 
 Let's get this CRPG controller set up, for example.
 
-Classic Role Playing Games typically feature a birds-eye-view camera perspective, where the user clicks to move their in-game "avatar." The avatar then navigates through the world on their own to reach the destination. I will achieve this in Godot using under 100 lines of code.
+Classic Role Playing Games typically feature a birds-eye-view camera perspective, where the user clicks to move their in-game "avatar." The avatar then navigates through the world on their own to reach the destination. I will achieve this in Godot using under 100 lines- uh, sorry, 200 lines of code.
 
 First, I made a low-poly Yeti in Blender.
 
@@ -138,6 +138,17 @@ This process is the same as telling the GodotPlushSkin where it's missing refere
 
 Jeheno's animation tree particularly contains some dynamic animation logic: an independent footstep and walk animation which "add" together. The footstep animation triggers footstep sounds. I don't have an independent footstep animation, so I just delete this structure in favor of a simple walk animation. The same thing for the running animation, except I tweak the node for the walk animation so it plays back faster. One nice thing about CRPGs is that the zoomed out camera perspective lets you cheat a lot in the animation and modeling department.
 
+Additionally, Jeheno's plugin creates Input actions at runtime. I prefer to manage my input actions through the project manager in the editor. To get rid of this, you just have to replace the implementation of `build_default_keybinding()` and `input_actions_check()` in `input_management_component.gd` with
+
+```gdscript
+func build_default_keybinding() -> void:
+	InputMap.add_action("")
+
+
+func input_actions_check() -> void:
+	pass
+```
+
 Checklist
  - Camera.. sensibility, is 0
  - Jeheno's HUD is hidden
@@ -145,3 +156,453 @@ Checklist
  - fullgodotplushsetup is modified and GodotPlushSkin's references are reset in the editor
  - AnimationTree's AnimationPlayer reference is reset in the editor
  - Animations are renamed (if applicable)
+
+In total, I've written at worst 40 lines of code. I spent another 10 writing this "rig" which basically lets me store nodes under a node that's not the character itself, while copying its position. I use this for the camera spring arm and navigation agent later.
+
+```gdscript
+extends Node3D
+
+@export var target:Node3D
+
+func _ready() -> void:
+	top_level = true
+
+func _process(_delta: float) -> void:
+	position = target.global_position
+```
+
+Note also that I'm not doing evil tricks to save lines. Technically, gdscript syntax probably allows for all of these scripts to be expressed in a single "line" of text, but that betrays my point. The line count is a measure of how complicated the code is, writing out the code how I would write it normally. And 200 is not a lot.
+
+It did not, however, save time. I admit that this took all day to set up. Reading and adapting code is about as hard as writing it from scratch, in some cases. Godot's developer community is not developed enough to provide extensible solutions for most game development problems. What I gain from this approach is two things. Credit and Completeness.
+
+Credit is the opposite of Debt. By not writing code, I have avoided some technical debt. Because I am (mostly) blind to the inner workings of the character controller, it is a black box that I can shrink to a single point when analyzing the project as a whole. 
+
+Completeness is stuff like the animation system. Really, I wish I could have kept the sounds, too, but that's mostly because I didn't prepare enough when making my animations. Usually, when I make a character controller, I don't have time to make these "little" details. As a programmer, I have a bad habit of prioritizing the systems.
+
+Let's see if these properties extend to the rest of the project and pay off.
+
+## Pathfinding
+
+Setting up pathfinding in modern Godot versions is relatively easy. 
+
+In my demo level, I add a NavigationMap node and reparent the level geometry to
+it. After filling in the NavMesh in the inspector, I can bake the navigation
+mesh.
+
+Pathfinding can be relatively subtle. There are lots of subtle variants in how
+it is implemented. For example, my game is relatively simple in that it will not
+have moving obstacles, so I do not need to engage with the murky territory of
+agent velocity and obstacles, but I went out of my way and included it anyway,
+because I was interested in learning about it.
+
+How your characters react to pathfinding can also be a sticking point. At least,
+I've definitely failed to do this correctly more than once. 
+
+For a CRPG, the desired behavior is a avatar that analyzes whether or not the
+pathfinding target is "valid." e.g. "can I navigate to this position?" Then and
+only then will the avatar navigate there. 
+
+The default behavior is that, when a position is not reachable via navigation,
+a pathfinding agent will compute a path that gets *as close as possible* to the
+target. Stopping at whatever wall or ledge is in the way. This is undesireable
+for a player-controlled pathfinding character, since it creates more unexpected
+pathing behavior than a stricter behavior.
+
+Anyway, to even start thinking about pathfinding, we need to rescue the input
+logic from JehenoThirdPersonController into a custom script to act as a binder
+between the avatar and the navigation logic.
+
+Immediately, this "Credit" hopium dissolves and dies in a puddle of blood. It is,
+in fact, not trivial to extract the controller logic. The controller logic in
+Jeheno's addon does not live in it's own component. In fact, the more I look
+at the code, the more I feel it was perhaps vibecoded, or at least made in a
+hurry. Lots of references to nodes going unused. Slapdash state machines.
+Circular references. I'm glad I added this early on in the project, considering
+it defines a class just called `State`. That could definitely cause some conflicts if
+you're integrating this with a heavier folder.
+
+### Nevermind, I wasn't ready for Pathfinding
+
+Ok. Let's think again about what this magic character controller is actually
+doing for me.
+
+It is:
+ - Moving the character with player input
+ - Handling gravity and jumps (not relevant for my use case)
+ - Audio (could be cool, but I'm not using it currently)
+ - Particles (haven't mentioned it, but there are footstep particles. Again, these didn't make it past my poor animation planning)
+ - HUD (unused)
+ - Rotating the character to face in a certain direction
+ - Handling animations
+
+That's the fabled completeness given to me by using an out of the box solution.
+~57% of it doesn't apply to me and some important parts, particularly moving, don't work well enough.
+
+I start by deleting everything under the PlayerCharacter CharacterBody node except for VisualRoot and CollisionShape, as well as ParticlesManager and MovementDust.
+
+Some things I haven't mentioned yet that got cleaned up here:
+ - FloorRaycast. Useful for detecting the floor for jumping. Modern Godot versions use a CharacterBody3D implementation that detects floors automatically, though some developers prefer the precision of a small area or raycast at the foot of their player character for detecting the floor. Similar techniques can be used for wall running, ledge grabbing, and other "character-centric terrain interactions".
+ - StateMachine. A common abstraction for storing an managing states. I give this one a C+. The State class is just called `State`, which is not good, and the signal system for changing states has a strange signature to it. There are other addons I might try later that offer comprehensive state management systems, since this is a subtley difficult problem to solve in some cases.
+
+Then, I remove the main PlayerCharacter script, and replace it with my own:
+
+```gdscript
+class_name AvatarBody extends CharacterBody3D
+
+
+const SPEED = 5.0
+const JUMP_VELOCITY = 4.5
+
+var input_dir
+
+func _physics_process(delta: float) -> void:
+	# Add the gravity.
+	if not is_on_floor():
+		velocity += get_gravity() * delta
+
+	# Handle jump.
+	if Input.is_action_just_pressed("ui_accept") and is_on_floor():
+		velocity.y = JUMP_VELOCITY
+
+	# Get the input direction and handle the movement/deceleration.
+	# As good practice, you should replace UI actions with custom gameplay actions.
+	var direction := (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
+	#var input_dir := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	if direction:
+		velocity.x = direction.x * SPEED
+		velocity.z = direction.z * SPEED
+	else:
+		velocity.x = move_toward(velocity.x, 0, SPEED)
+		velocity.z = move_toward(velocity.z, 0, SPEED)
+
+	move_and_slide()
+```
+
+This is actually barely modified from Godot's template CharacterBody3D script.
+So, technically, I only wrote 3 lines of code, by changing the class name and
+promoting `input_dir` to a class member.
+
+Next, I set up a controller. This is where navigation is going to interface with
+the character. For now, we're just going to wire it up to WASD for testing.
+
+```gdscript
+class_name CharacterController extends Node
+
+@export var body:AvatarBody
+
+func _physics_process(delta: float) -> void:
+	body.input_dir = Input.get_vector("m_left", "m_right", "m_forward", "m_backward")
+```
+
+Now that's a good script. I'd say we did all that in about 8 lines. We can now
+move our character again. Unfortunately, this isn't enough to reconnect the animations.
+
+Animations will be the domain of the AvatarBody class, because I don't feel like
+making any more scripts and I'm getting a headache. I didn't delete the AnimationTree
+or it's data (I did change the state machine later to clean it up, but it doesn't matter for the sake of scripting), so I still have access to all those wired up animations.
+
+```gdscript
+class_name AvatarBody extends CharacterBody3D
+
+
+const SPEED = 5.0
+const JUMP_VELOCITY = 4.5
+
+var input_dir:Vector2
+
+@export var animation_tree:AnimationTree
+@onready var animation_state_machine_playback:AnimationNodeStateMachinePlayback = animation_tree["parameters/StateMachine/playback"]
+
+@export var visual_root:Node3D
+
+func _physics_process(delta: float) -> void:
+	# Add the gravity.
+	if not is_on_floor():
+		velocity += get_gravity() * delta
+
+	# Handle jump.
+	if Input.is_action_just_pressed("ui_accept") and is_on_floor():
+		velocity.y = JUMP_VELOCITY
+
+	# Get the input direction and handle the movement/deceleration.
+	# As good practice, you should replace UI actions with custom gameplay actions.
+	var direction := (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
+	if direction:
+		velocity.x = direction.x * SPEED
+		velocity.z = direction.z * SPEED
+	else:
+		velocity.x = move_toward(velocity.x, 0, SPEED)
+		velocity.z = move_toward(velocity.z, 0, SPEED)
+
+	move_and_slide()
+
+#update animation data
+@export var visual_basis_turn_speed := 0.03
+func _process(delta: float) -> void:
+	if velocity.is_zero_approx():
+		animation_state_machine_playback.travel("Idle")
+	else:
+		animation_state_machine_playback.travel("Walk")
+		
+		var visual_target := visual_root.global_transform.looking_at(global_position + velocity)
+		visual_root.global_basis = visual_root.global_basis.slerp(visual_target.basis, visual_basis_turn_speed / 60.0 / delta)
+```
+
+That's about 15 lines, bringing the total tally up to ~50-60. Referencing the animation tree and its inner playback data is a little janky, and the contents of your square brackets and the arguments you pass into `travel()` would probably vary.
+
+> `slerp` is what's going to restore that nice behavior of the model slowly turning to face the direction in which the avatar is moving. The "/ 60.0 / delta" is a trick to get `lerp` and `slerp` to work independent of frame time. Dividing by 60 just shifts the unit, since the constants needed for this are usually super small (0.03 / 60 = 0.0005, which doesn't render in the editor). 
+
+![yetiwalkin.png](media/yetiwalkin.png)
+
+A few more preliminaries before jumping into pathfinding:
+
+To control the player with the mouse, and edit the game with the same mouse at
+the same time, we have to decide when the game owns the mouse and when it doesn't.
+This is done by changing `Input.mouse_mode`. Here is a script that can hook that
+up to a special key, and record when the mouse clicks into the game to capture it
+again.
+
+```gdscript
+class_name MouseCapture extends Node
+
+@export var click_in = true
+
+const INSIDE = Input.MOUSE_MODE_HIDDEN
+const OUTSIDE = Input.MOUSE_MODE_VISIBLE
+
+func _ready() -> void:
+	Input.mouse_mode = INSIDE
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.is_pressed() and click_in:
+		Input.mouse_mode = INSIDE
+	if event.is_action_pressed("d_edit"):
+		if Input.mouse_mode == INSIDE:
+			Input.mouse_mode = OUTSIDE
+		else:
+			Input.mouse_mode = INSIDE
+```
+
+Next, we need to give the mouse a physical being in the world for the player to
+control. My solution is to attach this script to a Control. The Control will handle
+click events. Then, this control can cover the whole screen, part of the screen,
+or be covered by another menu, using Godot's powerful UI framework, making it
+easy to decide when inputs should and should not be captured.
+
+To make this script work, add a 3d node to the scene with a static body underneath it.
+Connect the 3d node to `cursor_in_world` and the collider of the static body to `cursor_collision`.
+
+You can also simplify the script to only rely on `cursor_in_world`.
+
+```gdscript
+class_name Cursor3D extends Control
+
+@export var input_group := &"a_input" 
+
+@export var cursor_in_world:Node3D
+
+@export var debug_collision_toggle:Button
+@export var cursor_collision:CollisionShape3D
+
+@export var click_in = true
+
+@export var mouse_over := false :
+	set(new_mouse_over):
+		if new_mouse_over == mouse_over:
+			return
+		
+		set_physics_process(new_mouse_over)
+		cursor_in_world.visible = new_mouse_over
+		mouse_over = new_mouse_over
+
+
+func _ready() -> void:
+	
+	mouse_over = mouse_over
+	mouse_entered.connect(set.bind("mouse_over", true))
+	mouse_exited.connect(set.bind("mouse_over", false))
+	
+	debug_collision_toggle.toggled.connect(cursor_collision.set.bind("disabled"), CONNECT_DEFERRED)
+
+var viewport_position:Vector2
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		mouse_over = true
+		viewport_position = cursor_in_world.get_viewport().get_mouse_position()
+
+func _physics_process(_delta: float) -> void:
+	var camera := cursor_in_world.get_viewport().get_camera_3d()
+	if !camera:
+		push_error("No camera detected!")
+		set_physics_process(false)
+	
+	var space := cursor_in_world.get_world_3d().direct_space_state
+	var origin := camera.project_ray_origin(viewport_position)
+	var normal := camera.project_ray_normal(viewport_position)
+	var result := space.intersect_ray(
+		PhysicsRayQueryParameters3D.create(
+			origin,
+			origin + normal * 100,
+			1,
+			[cursor_collision.get_parent()]
+		)
+	)
+	
+	DebugDraw3dSingleton.draw_ray(origin, normal * 100, Color.RED)
+	
+	if result:
+		DebugDraw3dSingleton.draw_sphere(result.position, Quaternion.IDENTITY, 0.5, Color.RED)
+		#print("setting position")
+		cursor_in_world.visible = true
+		cursor_in_world.global_position = result.position
+		cursor_in_world.look_at(-cursor_in_world.global_basis.z, result.normal)
+		
+		if Input.is_action_pressed("m_nav"):
+			if click_in: Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+			get_tree().call_group(input_group, &"g_request_navigation", result.position, result.collider)
+	else:
+		cursor_in_world.visible = false
+```
+
+Yes, I realize the "click in" logic is duplicated. No that doesn't break anything. Anyway, this finally breaks
+100 lines of code, as the rather heavy 3d cursor script weighs in at around 60,
+and the mouse capture at 20. Bringing our total to ~140-150 lines.
+
+I blame this mostly on hastiness. I'm tired at this point, and just want this stuff out of the way. I know the asset store hasn't had an impressive showing in this project so far, but it would be nice if I could just download something and make it work for my purposes quickly. Despite being a fairly common feature, I don't know if anything like that exists. I did find this "[Blender inspired 3d cursor for the editor](https://github.com/Dev-Marco/Godot-3D-Cursor)" on github, but that's not quite what I'm looking for.
+
+The tactic of the 3d cursor is to use a *group*, a cool Godot feature for selecting nodes at runtime, to ask our CharacterController, which will soon be added to that group, a question: "can you please move the player avatar to the cursor?". Then, navigation logic will happen, overriding our old WASD motion.
+
+Groups are a bad name for a good feature. They're more like named channels, or power lines, that you can send messages down for immediate retrieval. Much like the real electrical grid, you can't store anything in a group. But instant messages alone allow for some fairly powerful systems. Groups often stand in for the Component part of Entity Component System for Godot, where necessary, as they collect nodes into convenient, linear collections for iteration or calling methods.
+
+Groups can speak across scenes. As long as one node says something to a group, and another node is loaded, and is a member of that group, the message will get through. Let's look at the next version of the CharacterController script to see how this works.
+
+```gdscript
+class_name CharacterController extends Node
+
+@export var group := &"a_input"
+@export var agent:NavigationAgent3D
+@export var body:AvatarBody
+
+func _ready() -> void:
+	add_to_group(group)
+
+func _physics_process(delta: float) -> void:
+	var axis = Input.get_vector("m_left", "m_right", "m_forward", "m_backward")
+	
+	if axis.is_zero_approx() and agent.is_target_reachable():
+		if agent.is_target_reached():
+			pass
+		else:
+			axis = get_navigation()
+	else:
+		agent.target_position = body.global_position
+	
+	body.input_dir = axis
+
+func g_request_navigation(position: Vector3, _collider) -> void: #thought I would need the collider later lol
+	print("accepting navigation ", position)
+	agent.target_position = position
+
+func get_navigation() -> Vector2:
+	#https://vav-labs.com/blog/3d-pathfinding-in-godot/
+	var desired_velocity := Vector3.ZERO
+	var next_path_position := agent.get_next_path_position()
+	var direction := body.global_position.direction_to(next_path_position)
+	direction.y = 0.0
+	if direction.length_squared() > 0.0001:
+		direction = direction.normalized()
+		desired_velocity = direction * body.SPEED
+	
+	return Vector2(desired_velocity.x, desired_velocity.z).normalized()
+```
+
+Pre-flight checklist:
+ - NavigationRegion3D is added to the level and navigation mesh is baked.
+ - NavigationAgent3D is added to the player avatar and attached to the controller script
+ - AvatarBody is attached to the controller script
+ - Cursor3D has a visible shape attached to it so you can see where it is in the world.
+
+At the cost of about 15 new lines to CharacterController, and the beefy Cursor3D, navigation works!
+
+The character will avoid obstacles baked into the navigation mesh.
+
+[Yeti walking with avoidance](media/navigation.png)
+
+## Short reflection on first weekend
+One thing that interests me is how similarly using other people's code feels
+to using AI generated code. I knew that chatbots were basically plagiarism machines,
+but to such a degree that doing one basically feels like the other was surprising.
+
+My dedication to coding little started to slip a bit at the end. Planning did
+seem to be the thing I was wanting more of at each step, so I'll be more careful
+with future features.
+
+# Losing myself already
+I stayed up really late the next day fleshing out the level design for the game.
+
+I've gotten really invested in the environmental design, so much that it's taking
+time away from the core mechanics. I really want to live in the Yeti's world,
+you know?
+
+His cave is quite detailed now. I have plans to add all sorts of ambient sounds.
+I might even go back in and do the animations right so I can rig up footsteps.
+
+I didn't set a code budget for this process, and ended up writing a lot of heafty
+tool scripts for processing incoming Blender .glb files to collect spawn points,
+rigidbodies, navmeshes, etc. 
+
+I think it's time to establish the core gameplay loop. Luckily, the design doc
+I laid out did have a strong progression map for the puzzles. I know roughly where
+all the puzzles go, what they will contain, and what their intended solutions will
+be, which should help a lot with the implementation.
+
+The puzzle system consists of four interlocking forces:
+ - A dialogue system, which is the player's main way of interacting with the
+ world.
+ - A proof verification system, which puts the player's actions in dialogue
+ against a test to see if they are correct.
+ - In game time. 10 minutes in real life is one hour in the game. New dialogue
+ nodes are worth 1 minute each.
+ - Max tactics. The player has a maximum number of steps they can use in a puzzle.
+ This starts at 3, and increases by 1 with each puzzle they solve. This is the
+ secret sauce that lets me hone in the progression relatively easily.
+
+The dialogue system is more or less standard. When walking around the world, the
+player can interact with objects and interact with them by clicking. This should
+have a different cursor shape to navigation for the sake of good communication,
+and there should be a button to highlight all the interactables on screen.
+
+Click on an object to interact with it. Then, a series of branching choices
+shows up. 
+
+There are known, good addons for this. I'm going to try using the colorfully named [Dialogue Manager](https://dialogue.nathanhoad.net/). I spent a good amount of time on previous iterations of my
+RPG ambitions trying to implement my own, super awesome dialogue system with
+*all* the features. This went poorly. I have designs for a better dialogue
+system of the future, but the cost to implement it is high and there isn't a
+lot of demand for it frankly. Dialogue Manager is good enough.
+
+Dialogue is considered done when the UI is functional and looks nice, and the
+player can have normal conversations throughout the world.
+
+I think the code budget again for this is 200 lines. Dialogue can get out of
+hand if you're not careful. We're not going to do a formal inventory screen or
+menu. My original scope had a thought cabinet, but I'm cutting that since most
+of what it unlocked makes more sense to make available instantly for simplicity.
+This dialogue system will be a dialogue system and only that, with room to
+interact with the proof system and time system later.
+
+Oh, but one more thing.
+
+We need cards.
+
+See, for the proofs to work later, and for the dice rolls to work in my larger
+projects, I need something to show up when the player "hovers" over a dialogue
+choice. This object I call a "card." A piece of info or metadata about the
+dialogue choice to inform you about it before you select it. They are very
+popular in the roguelite genre, and often come with relic shops where you need
+to preview item effects before making a purchase. 
+
+This is not a standard feature, however, for visual novels. My hopeium is that Godot's base UI framework will be able to hold steady through
+the chaos and keep the implementation of a card system over Dialogue Manager
+simple. Let's see how it goes.
+
