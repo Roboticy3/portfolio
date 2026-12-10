@@ -538,20 +538,17 @@ seem to be the thing I was wanting more of at each step, so I'll be more careful
 with future features.
 
 # Losing myself already
-I stayed up really late the next day fleshing out the level design for the game.
+I stayed up really late the next day (and the day after that.. look I *really* needed to do that audio pass, ok?) fleshing out the level design for the game.
 
 I've gotten really invested in the environmental design, so much that it's taking
 time away from the core mechanics. I really want to live in the Yeti's world,
 you know?
 
-His cave is quite detailed now. I have plans to add all sorts of ambient sounds.
-I might even go back in and do the animations right so I can rig up footsteps.
-
 I didn't set a code budget for this process, and ended up writing a lot of heafty
 tool scripts for processing incoming Blender .glb files to collect spawn points,
 rigidbodies, navmeshes, etc. 
 
-I think it's time to establish the core gameplay loop. Luckily, the design doc
+I think it's time to establish the core gameplay loop before I completely fall into the void. Luckily, the design doc
 I laid out did have a strong progression map for the puzzles. I know roughly where
 all the puzzles go, what they will contain, and what their intended solutions will
 be, which should help a lot with the implementation.
@@ -605,4 +602,143 @@ to preview item effects before making a purchase.
 This is not a standard feature, however, for visual novels. My hopeium is that Godot's base UI framework will be able to hold steady through
 the chaos and keep the implementation of a card system over Dialogue Manager
 simple. Let's see how it goes.
+
+# Further and further down...
+Today sucked!
+
+Most of the day was spent poorly executing the wiring for selecting and pathing
+to interactable objects in the world, which maybe, one day, will hold conversation
+data.
+
+The first thing I did was download Dialogue Manager to try it out. It's not that
+intuitive on its own, so I deferred to a tutorial from the developer. I was very
+anxious that I would not be able to inject dynamic dialogue nodes at runtime,
+which would be a requirement for my puzzles. But this was really the least of my
+worries.
+
+Immediately, I got distracted, and started fiddling around with the system that would
+show an outline around the objects. Both showing all interactable objects outlined
+and outlining the current interactable object while the player is walking towards
+it. This is, technically, outside of the scope I had planned ahead for in the
+game, but it's a common quality of life feature for modern point and click
+games, so it made sense here.
+
+It turns out that the process of outlining a 3D mesh, in general, is actually
+quite involved. While there are good out of the box solutions for the [shading](https://godotshaders.com/shader/pixel-perfect-outline-shader/). I had to go in and make sure all of my models were solid and
+smooth for the industry standard technique of producing an inverse hull 
+overlay material. If any of your outlined meshes are flat, or have sharp edges, this technique doesn't work. And my project had a whole flat-shading look already. With care, you can emulate a flat-shading look with smooth
+normals, and I did try, but it was beyond my ability. Eventually, I had to cave in and just reshade everything smooth.
+
+![Yeti in his kitchen with the interactable objects highlighted](media/yetikitchen.png)
+
+I had been over-exerting myself over the last few days to keep working on the
+game. [Something which I am personally against](../tutoring/You%20Can%20Do%20It.md).
+
+Then, I got bogged down with the logic of selecting an interactable object. I do have an
+isolated behavior for this, but it behaves slightly inconsistently, and not everything in the game respects it. This leads to a mechanic, a central mechanic, for selecting objects, that feels janky and all around miserable. This mechanic was so central to the game and so simple in my head that I didn't even think about writing it down, but it took all day and I don't even have a working implementation.
+
+Dialogue Manager shows some promise. At least, I don't think my initial technical concerns will be much of an issue. My main concern is that I don't know enough about the UI to manage it properly. I've been able to get it to appear, but the developer doens't provide a method to make the UI disappear. It's supposed to disappear automatically when dialogue reaches a tagged END state, and my project for some reason does not do this. It's probably something to do with idempotence, since the conversation appears to restart whenever it should close, and the actions for selecting a dialogue choice and starting a conversation are similar.
+
+When I wasn't failing to add new features, I was adding questionable refactors to the existing codebase, the idea being again that I want to reuse the code in this project in future projects. However, because I'm speeding to put so many systems together:
+camera, player movement, animations, sound, dialogue. They feel very rough and strange. I don't feel comfortable with the idea of
+using this code for other projects in its current state, and that made me more desparate to improve it. Not to mention desparate
+to not think about the current load of features. Some of the refactors were ok, but one unit of bad code outweighs 10 units of good code. These systems deserve more care.
+
+As it stands, the actual code I wrote for wiring the dialogue system to the existing code is also too complicated. Forget code budgets, I don't even want to know. And the fact that I wasn't counting shows some loss of control over the project and my initial goals. 
+
+I did spend some time researching to see if there were any general RPG frameworks in Godot, kind of like [Cogito](https://github.com/Witoldinio/godot-Cogito), which is the same for immersive sims. This might actually still be a good direction. What Cogito has (or should have, at least) is a strong concept of what an interactive object is and what an interaction is. If it does, that would save me a lot of time.
+
+Another interesting candidate I found was [Folded Paper Engine](https://foldedpaperengine.com/), an addon for Godot and Blender that super-glues the two software together into this horrible contraption where Blender is a game editor and Godot is a runtime. This was an attractive choice as I am currently using Blender as the editor for my levels, and a lot of the annoyance around working with this project is stemming from the .glb import pipeline. I had been manually running tool scripts on the imported scenes to assign groups to the imported nodes based on their names, which was then attaching them to the various game systems. You know what? That script is badass. I'm pasting it here.
+
+```gdscript
+@tool
+class_name GLBPostProcess extends Node
+
+## Do postprocessing on glbs
+## -adding spawn points to spawn point group
+## -adding dialogue to dialogue group
+## -set collision flags
+## -marking scene as edited
+
+## TODO
+## - prop collision sounds based on name
+
+@export var spawn_name_filter := "spawn*"
+@export var dialogue_name_filter := "dialogue*"
+@export var navigation_name_filter:= "nav*"
+
+@export var spawn_group := "m_spawn"
+@export var dialogue_group := "d_interactable"
+@export var dialogue_overlay_group := "d_interactable_overlay"
+#@export var navigation_baking_group := "e_nav"
+
+@export_tool_button("Post Process", "DirectionalLight3D") var callable = func ():
+	if !Engine.is_editor_hint():
+		push_error("This function needs to be run in the editor!")
+		return
+	
+	var root = get_tree().edited_scene_root
+	
+	if !is_instance_valid(root):
+		push_error("Expected valid edited scene root!")
+		return
+	
+	for s in root.find_children("*", "", true):
+		s.remove_from_group(spawn_group)
+		s.remove_from_group(dialogue_group)
+		s.remove_from_group(dialogue_overlay_group)
+		#s.remove_from_group(navigation_baking_group)
+		
+		if s is RigidBody3D:
+			s.collision_layer = 4 #Prop
+			s.collision_mask = 15 #Terrain + Avatar + Prop + Cursor
+	
+	for s in root.find_children(spawn_name_filter, "Node3D", true):
+		print("adding ", spawn_name_filter, " ", s)
+		s.add_to_group(spawn_group, true)
+		
+	
+	for s in root.find_children(dialogue_name_filter, "Node3D", true):
+		print("adding ", dialogue_name_filter, " ", s)
+		if s is CollisionObject3D:
+			s.collision_layer |= 16 #dialogue detection
+			s.set_meta("d_tags", s.name)
+			s.add_to_group(dialogue_group, true)
+		else: for s2 in s.find_children("*", "CollisionObject3D", false):
+			s2.add_to_group(dialogue_group, true)
+			s2.collision_layer |= 16
+			s2.set_meta("d_tags", s.name)
+		
+		if s is GeometryInstance3D:
+			s.add_to_group(dialogue_overlay_group, true)
+		else: for s2 in s.find_children("*", "GeometryInstance3D", false):
+			s2.add_to_group(dialogue_overlay_group, true)
+	
+	
+	#for s in root.find_children(navigation_name_filter, "Node3D", true):
+		#s.add_to_group(navigation_baking_group, true)
+	#
+	#var old_navigation_region := root.get_node_or_null("NavigationRegion_generated")
+	#var navigation_region := old_navigation_region if old_navigation_region else NavigationRegion3D.new()
+	#if !old_navigation_region:
+		#navigation_region.name = "NavigationRegion_generated"
+		#root.add_child(navigation_region)
+		#navigation_region.owner = get_tree().edited_scene_root
+	#
+	#var navigation_mesh := NavigationMesh.new()
+	#navigation_mesh.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_GROUPS_EXPLICIT
+	#navigation_mesh.geometry_source_group_name = navigation_baking_group
+	#
+	#
+	#navigation_region.navigation_mesh = navigation_mesh
+	#navigation_region.bake_navigation_mesh()
+	
+	EditorInterface.mark_scene_as_unsaved()
+```
+
+Not a one-size fits all solution, for sure. Since different projects will have different rules for groups and collision flags and so on, but it works.
+
+Allegedly, Godot has an [EditorScenePostImport](https://docs.godotengine.org/en/stable/classes/class_editorscenepostimport.html) class which you can extend to do transformations on imported scenes, and I do believe this works, but I wasn't able to port my existing tooling to any effect at all. That was a real punch to the gut.
+
+Folded Paper Engine is a little too.. weird? It's too weird. I should check it out later, because it's for people who hate programming. I love programming, but I code too much. The interface it provides to Godot likely would not give me the customizability I need to make what I want, but I won't speak conclusively about that.
 
