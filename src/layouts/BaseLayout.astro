@@ -1,6 +1,7 @@
 ---
 import type { MarkdownHeading } from "astro";
 import AboutSidebar from "../components/AboutSidebar.astro";
+import ParagraphThief from "../components/ParagraphThief.astro";
 import SiteBanner from "../components/SiteBanner.astro";
 import TableOfContents from "../components/TableOfContents.astro";
 
@@ -324,6 +325,7 @@ const isActive = (href: string) =>
       </div>
       <TableOfContents headings={headings} />
     </div>
+    <ParagraphThief />
     <script>
       const randomIndex = (length) => {
         if (globalThis.crypto?.getRandomValues) {

@@ -10,6 +10,7 @@
     "repro:game-menu": "node scripts/reproduce-game-menu-bug.mjs",
     "test:game-menu": "node scripts/reproduce-game-menu-bug.mjs --expect-fixed",
     "test:banner": "node scripts/verify-banner.mjs",
+    "test:thief": "node scripts/verify-animal-thief.mjs",
     "test:gdrive": "node --test scripts/remark-google-drive.test.mjs",
     "test:media-rows": "node --test scripts/remark-block-media.test.mjs"
   },

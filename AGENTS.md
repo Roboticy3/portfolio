@@ -165,6 +165,12 @@ During the build, the file's MIME type is read from Drive's preview page (with t
 
 Drive embeds work in media rows with images and local media. Run `npm run test:gdrive` and `npm run test:media-rows` for the offline unit tests, or open `/google drive/` with `npm run dev -- --test` for a browser check against a live public file.
 
+### Paragraph thief
+
+Every 5–15 minutes a small SVG raccoon runs from right to left along the bottom of the viewport and carries off the lowest visible paragraph in the article. The paragraph is only hidden, so its box keeps its space (no reflow in the article) and it comes back on reload. Add `?thief` to a page URL to preview a run after about a second.
+
+The behavior lives in `src/components/ParagraphThief.astro` and is included from `BaseLayout.astro`, so it applies to every page. It skips plain-text-free paragraphs (media, tables, code), respects `prefers-reduced-motion`, and only runs while the tab is visible. Run `npm run test:thief` for the Playwright regression check, which uses the sandbox page `/thief/`.
+
 ## Local development
 
 Requirements: [Node.js](https://nodejs.org/) (v18+ recommended).

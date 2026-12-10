@@ -797,7 +797,7 @@ Really, the right thing to do would be to investigate this post import scripting
 
 The reason that's the right solution, and not my hack fix, is because my hack fix still depends on the shape of the tree at runtime. This was a criticism I had of the JehenoThirdPersonController from earlier. It's tempting, with Godot's powerful tree structure, to use it. To use it to store nodes. To access nodes based on their position in the tree. The documentation encourages this! But I don't.
 
-The problem is that trees change. They bend and rotate, and shed their leaves and grow new ones. The tree you looked at last frame might not be the same tree you're looking at this frame. The structure of the node hierarchy, in my experience and in my style of programming, is not generally very meaningful. So code that depends heavily on the structure of the tree and makes assumptions about it is bad and error prone.
+The problem is that trees change. They bend and rotate, and shed their leaves and grow new ones. The tree you looked at last frame might not be the same tree you're looking at this frame. The structure of the node hierarchy, in my experience and in my style of programming, is not generally very meaningful. So code that depends heavily on the structure of the tree and makes assumptions about it is bad and error prone. This is a practice I learned from 2 years of web front end development hell in college (see [Lageta](../games/Lageta%20and%20Moon%20Science.md), there's a reason this website is vibecoded). In web front end development, the HTML [DOM](https://developer.mozilla.org/en-US/docs/Web/API/Document_Object_Model) causes an even greater level of topological ultra-violence, so making assumptions about where a node is or what it is was generally a bad idea.
 
 ## Dialogue Manager
 
@@ -1032,3 +1032,14 @@ func _on_responses_menu_response_selected(response: DialogueResponse) -> void:
 ```
 
 There are also 2 other ~200 line scripts in the example UI for managing lines and choices each. But this should be enough to get the gist of it.
+
+This script does not directly reveal the mysteries of hiding the dialogue balloon. It does show some important considerations for someone considering to extend the dialogue system, however.
+ - The left mouse button is hard-coded as a forward input, in addition to whatever is used as "next_action"
+ - The script is responsible for invoking the audio stream playback from an arbitrary tag, so if I make a script, I have to take care of that too. I do want to do VA so that's good to know. 
+ - Localization is also in this bucket of things the UI takes care of.
+
+Hiding the dialogue balloon is done 1 10th of a second after a "mutation". Unless
+a new dialogue line is opened in that time. According to the docs, a [Mutation](https://dialogue.nathanhoad.net/v4.x/conditions-and-mutations) is any event which may
+affect the game state. I remember making a similar definition for "Evaluation"
+events when I tried to make my own dialogue system. But what does that have to
+do with closing the balloon?
