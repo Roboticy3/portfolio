@@ -1,13 +1,20 @@
 ---
+import type { MarkdownHeading } from "astro";
 import AboutSidebar from "../components/AboutSidebar.astro";
 import SiteBanner from "../components/SiteBanner.astro";
+import TableOfContents from "../components/TableOfContents.astro";
 
 interface Props {
   title?: string;
   description?: string;
+  headings?: MarkdownHeading[];
 }
 
-const { title = "My Site", description = "Personal site and notes" } = Astro.props;
+const {
+  title = "My Site",
+  description = "Personal site and notes",
+  headings = [],
+} = Astro.props;
 const pathname = Astro.url.pathname;
 
 const links = [
@@ -137,6 +144,14 @@ const isActive = (href: string) =>
       .content-area {
         grid-column: 2;
         min-width: 0;
+      }
+      .toc-sidebar {
+        grid-column: 3;
+        min-width: 0;
+        margin-top: var(--banner-full-height);
+        padding-top: 1.25rem;
+        position: sticky;
+        top: 2rem;
       }
 
       .about-card {
@@ -280,6 +295,7 @@ const isActive = (href: string) =>
           padding-top: 1rem;
         }
         .content-area { grid-column: 1; }
+        .toc-sidebar { display: none; }
       }
     </style>
     <noscript>
@@ -306,6 +322,7 @@ const isActive = (href: string) =>
           <slot />
         </main>
       </div>
+      <TableOfContents headings={headings} />
     </div>
     <script>
       const randomIndex = (length) => {

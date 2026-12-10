@@ -742,3 +742,293 @@ Allegedly, Godot has an [EditorScenePostImport](https://docs.godotengine.org/en/
 
 Folded Paper Engine is a little too.. weird? It's too weird. I should check it out later, because it's for people who hate programming. I love programming, but I code too much. The interface it provides to Godot likely would not give me the customizability I need to make what I want, but I won't speak conclusively about that.
 
+## Two bug fixes
+
+After a break, I was able to tackle two issues. One speaks to a fairly common software engineering mistake, while the other is an extremely common Godot mistake, so I think they're both worth bringing up.
+
+First, I attacked the janky object interaction. Before, if you clicked on an object, I'd give it about a 20% chance that you would actually interact with the object, and a separate, independent 10% chance that the object's outline highlight, indicating that it is interactable, would render properly.
+
+This was because I had accidentally implemented object interaction twice! This and another system were actually making each other worse. Simply removing one of the interaction systems, along with the extra system that was causing friction, with literally no other modifications, was half of the fix.
+
+Earlier we implemented an "in-game cursor", a 3d object which sticks to whatever surface the user's mouse hovers over. I attached an Area3D to this cursor for the purposes of pushing props around. That mechanic was not essential. Much later, I attached a second Area3D for the purposes of detecting interactable objects.
+
+![Screenshot of Godot Editor](media/yetibadcursor.png)
+
+Ideally, this shouldn't cause a problem, but there was some bug with the physics where interactive objects, which were also props, could be pushed around, and interacted with, but could only be detected by one of these areas at a time, even if they were touching both. This lead to the first source of inconsistency. Object detection only worked for the part of the new area that wasn't touching the old area.
+
+Since I didn't need the thing for pushing object around, I just deleted it, and that problem went away. Though it was fun.. I could tell the interaction area to also behave as a pusher area, though the pusher area was smaller for good reason since always pushing away the props you're trying to click on gets pretty annoying.
+
+The first interaction system was a "selector" script, which was supposed to be the authoritative behavior for selecting objects. The selector decided, at any given time, if one object, all objects, or no objects were being selected (the all objects mode is used for highlighting all selectable objects at once, showing the player what's around when they press Tab). The second, more primordial selection script had sort of evolved out of the primordial goop of the rapidly complicating navigation logic for the Yeti avatar from earlier.
+
+The problem is that pathing to an interactive object is not the same as pathing to a position. When pathing to a position, I want to have a path to that position exactly, or else I treat the path as invalid. When pathing to an interactable, I'm ok with a less perfect path, since the interactable might be part of a wall or ceiling which the player can see, but not get to. As long as the avatar moves clearly towards the object before starting dialogue, the effect of "interacting" with it is conveyed well. So, the CharacterController from earlier gained a member variable for the current (selected) interactable object, which was stored and updated independently of the selector's current selected interactable object. The disagreements led to inconsistent behavior: talking to objects that had not been highlighted, highlighting objects and not talking to them.
+
+In this case, luckily, the design intent was clear: the selector script was the authoritative behavior for selecting objects. Cursor3D was updated to respect the state of the selector, and communicate that to CharacterController, and CharacterController was adjusted to be less of a loose cannon with its state management, removing the desync.
+
+The second problem was also with object highlighting, but came from a different place. Now, say we applied the previous fix, and we know which object to highlight. Highlighting the object is good because it confirms for the player that they are interacting with the object they think they're interacting with. But the player doesn't see objects. They see meshes. Now, we have an object. Where is it's mesh?
+
+An interactable object is detected through the physics engine using Area3D, therefore, it's always going to be some sort of CollisionObject3D. This is the parent class of StaticBody3D (stuff that doesn't move), RigidBody3D (stuff that moves a lot), and CharacterBody3D (stuff that moves occasionally), among others. These are all nodes, instanced in Godot's node hierarchy. Meshes are not collision objects. They are also nodes, but different nodes, elsewhere in the hierarchy.
+
+To place a highlight on an object, you have to first *find* it's mesh. My solution to this was to scan the object's immediate children in the node hierarchy for meshes.
+
+```gdscript
+func give_single_body_highlight(b:Node) -> void:
+	for c in b.get_children():
+		if c.is_in_group(interactable_overlay_group):
+			c.set("material_overlay", material_overlay)
+```
+
+However, this only worked on around half of the objects in the cave scene I had imported from Blender.
+
+Godot supports a primitive toolset of [name suffixes](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/node_type_customization.html) for Blender objects to determine their type and behavior. I am probably the most regular user in the world of this terrible feature.
+
+It's pretty convenient at first. Blender supports batch-renaming of objects with Ctrl+F2, so you can change the suffixes of entire collections/selections easily. But it's easy to write yourself into corners with this approach. What I was really looking for with Folded Paper Engine and EditorScenePostImport scripts earlier was a better way to pass and process data between these two software. Because the defaults can be quite odd sometimes, and were at the root of this issue.
+
+If you name an object "Box-col" in Blender and import it to Godot via .glb or just using the whole .blend file, Godot will interpret your command as "Make a MeshInstance3D 'Box' with a StaticBody3D child holding it's collision data".
+
+![Screenshot of Godot Editor](media/yetistatic.png)
+
+If you then name an object "Ball-rigid" in Blender and import it to Godot, Godot will interpret your command as "Make a Rigidbody3D 'Ball' with a MeshInstance3D child holding it's mesh".
+
+![Screenshot of Godot Editor](media/yetirigid.png)
+
+See the problem? The order changed! My function takes a CollisionObject3D- all StaticBody3D and RigidBody3D are CollisionObject3D -and searches its children. However, based on how Godot interprets Blender's object names, this approach will only work for the Rigidbody3D interactable objects, or "*-rigid" named objects imported from Blender. My patch fix was simply to check the parent for a mesh, also, covering the StaticBody3D case for imported files. That works for my purposes, but just barely. 
+
+Really, the right thing to do would be to investigate this post import scripting nonsense until I can get it working, then simply transform interactive objects when they are imported so they have a script that references their mesh(es). But I don't feel like doing all that.
+
+The reason that's the right solution, and not my hack fix, is because my hack fix still depends on the shape of the tree at runtime. This was a criticism I had of the JehenoThirdPersonController from earlier. It's tempting, with Godot's powerful tree structure, to use it. To use it to store nodes. To access nodes based on their position in the tree. The documentation encourages this! But I don't.
+
+The problem is that trees change. They bend and rotate, and shed their leaves and grow new ones. The tree you looked at last frame might not be the same tree you're looking at this frame. The structure of the node hierarchy, in my experience and in my style of programming, is not generally very meaningful. So code that depends heavily on the structure of the tree and makes assumptions about it is bad and error prone.
+
+## Dialogue Manager
+
+It's late. 10:30pm. I've been working on this all afternoon. But the dialogue is bugging me. I swear I will treat myself with fair labor practices tomorrow. I'm helping with somebody else's project tomorrow, and find it much easier to manage myself in those contexts typically.
+
+The only issue with the dialogue manager right now is that the UI doesn't close when it's supposed to. However, it also has a hallmark of stinky code that I don't like: a lot of important logic is negotiated through the UI. At least, that's the case for the example. Technically, this is something I can fix. Since the UI is separated from the core dialogue engine, nothing is stopping me from looking through it, understanding it, then making my own to suit my purposes while still getting the strengths of the Dialogue Manager addon. Working through that might also help sort-out the self closing logic, and lay out an implementation strategy for the card system. So strap in, boys, it's time to read some code.
+
+
+
+```gdscript
+#Copyright Nathan Hoad probably
+
+extends CanvasLayer
+## A basic dialogue balloon for use with Dialogue Manager.
+
+
+## The dialogue resource
+@export var dialogue_resource: DialogueResource
+
+## Start from a given cue when using balloon as a [Node] in a scene.
+@export var start_from_cue: String = ""
+
+## If running as a [Node] in a scene then auto start the dialogue.
+@export var auto_start: bool = false
+
+## If all other input is blocked as long as dialogue is shown.
+@export var will_block_other_input: bool = true
+
+## The action to use for advancing the dialogue
+@export var next_action: StringName = &"ui_accept"
+
+## The action to use to skip typing the dialogue
+@export var skip_action: StringName = &"ui_cancel"
+
+## A sound player for voice lines (if they exist).
+@onready var audio_stream_player: AudioStreamPlayer = %AudioStreamPlayer
+
+## Temporary game states
+var temporary_game_states: Array = []
+
+## See if we are waiting for the player
+var is_waiting_for_input: bool = false
+
+## See if we are running a long mutation and should hide the balloon
+var will_hide_balloon: bool = false
+
+## A dictionary to store any ephemeral variables
+var locals: Dictionary = {}
+
+var _locale: String = TranslationServer.get_locale()
+
+## The current line
+var dialogue_line: DialogueLine:
+	set(value):
+		if value:
+			dialogue_line = value
+			apply_dialogue_line()
+		else:
+			# The dialogue has finished so close the balloon
+			if owner == null:
+				queue_free()
+			else:
+				hide()
+	get:
+		return dialogue_line
+
+## A cooldown timer for delaying the balloon hide when encountering a mutation.
+var mutation_cooldown: Timer = Timer.new()
+
+## The base balloon anchor
+@onready var balloon: Control = %Balloon
+
+## The label showing the name of the currently speaking character
+@onready var character_label: RichTextLabel = %CharacterLabel
+
+## The label showing the currently spoken dialogue
+@onready var dialogue_label: DialogueLabel = %DialogueLabel
+
+## The menu of responses
+@onready var responses_menu: DialogueResponsesMenu = %ResponsesMenu
+
+## Indicator to show that player can progress dialogue.
+@onready var progress: Polygon2D = %Progress
+
+
+func _ready() -> void:
+	balloon.hide()
+	Engine.get_singleton("DialogueManager").mutated.connect(_on_mutated)
+
+	# If the responses menu doesn't have a next action set, use this one
+	if responses_menu.next_action.is_empty():
+		responses_menu.next_action = next_action
+
+	mutation_cooldown.timeout.connect(_on_mutation_cooldown_timeout)
+	add_child(mutation_cooldown)
+
+	if auto_start:
+		if not is_instance_valid(dialogue_resource):
+			assert(false, DMConstants.get_error_message(DMConstants.ERR_MISSING_RESOURCE_FOR_AUTOSTART))
+		start()
+
+
+
+func _process(_delta: float) -> void:
+	if is_instance_valid(dialogue_line):
+		progress.visible = not dialogue_label.is_typing and dialogue_line.responses.size() == 0 and not dialogue_line.has_tag("voice")
+
+
+func _unhandled_input(_event: InputEvent) -> void:
+	# Only the balloon is allowed to handle input while it's showing
+	if will_block_other_input:
+		get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	## Detect a change of locale and update the current dialogue line to show the new language
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _locale != TranslationServer.get_locale() and is_instance_valid(dialogue_label):
+		_locale = TranslationServer.get_locale()
+		var visible_ratio: float = dialogue_label.visible_ratio
+		await dialogue_line.refresh()
+		if visible_ratio < 1:
+			dialogue_label.skip_typing()
+
+
+## Start some dialogue
+func start(with_dialogue_resource: DialogueResource = null, cue: String = "", extra_game_states: Array = []) -> void:
+	temporary_game_states = [self] + extra_game_states
+	is_waiting_for_input = false
+	if is_instance_valid(with_dialogue_resource):
+		dialogue_resource = with_dialogue_resource
+	if not cue.is_empty():
+		start_from_cue = cue
+	dialogue_line = await dialogue_resource.get_next_dialogue_line(start_from_cue, temporary_game_states)
+	show()
+
+
+## Apply any changes to the balloon given a new [DialogueLine].
+func apply_dialogue_line() -> void:
+	mutation_cooldown.stop()
+
+	progress.hide()
+	is_waiting_for_input = false
+	balloon.focus_mode = Control.FOCUS_ALL
+	balloon.grab_focus()
+
+	character_label.visible = not dialogue_line.character.is_empty()
+	character_label.text = tr(dialogue_line.character, "dialogue")
+
+	dialogue_label.hide()
+	dialogue_label.dialogue_line = dialogue_line
+
+	responses_menu.hide()
+	responses_menu.responses = dialogue_line.responses
+
+	# Show our balloon
+	balloon.show()
+	will_hide_balloon = false
+
+	dialogue_label.show()
+	if not dialogue_line.text.is_empty():
+		dialogue_label.type_out()
+		await dialogue_label.finished_typing
+
+	# Wait for next line
+	if dialogue_line.has_tag("voice"):
+		audio_stream_player.stream = load(dialogue_line.get_tag_value("voice"))
+		audio_stream_player.play()
+		await audio_stream_player.finished
+		next(dialogue_line.next_id)
+	elif dialogue_line.responses.size() > 0:
+		balloon.focus_mode = Control.FOCUS_NONE
+		responses_menu.show()
+		responses_menu.focus_first_item()
+	elif dialogue_line.time != "":
+		var time: float = dialogue_line.text.length() * 0.02 if dialogue_line.time == "auto" else dialogue_line.time.to_float()
+		await get_tree().create_timer(time).timeout
+		next(dialogue_line.next_id)
+	else:
+		is_waiting_for_input = true
+		balloon.focus_mode = Control.FOCUS_ALL
+		balloon.grab_focus()
+
+
+## Go to the next line
+func next(next_id: String) -> void:
+	dialogue_line = await dialogue_resource.get_next_dialogue_line(next_id, temporary_game_states)
+
+
+#region Signals
+
+
+func _on_mutation_cooldown_timeout() -> void:
+	if will_hide_balloon:
+		will_hide_balloon = false
+		balloon.hide()
+
+
+func _on_mutated(mutation: Dictionary) -> void:
+	if not mutation.is_inline:
+		is_waiting_for_input = false
+		will_hide_balloon = true
+		mutation_cooldown.start(0.1)
+
+
+func _on_balloon_gui_input(event: InputEvent) -> void:
+	# See if we need to skip typing of the dialogue
+	if dialogue_label.is_typing:
+		var mouse_was_clicked: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.is_pressed()
+		var skip_button_was_pressed: bool = event.is_action_pressed(skip_action)
+		if mouse_was_clicked or skip_button_was_pressed:
+			get_viewport().set_input_as_handled()
+			dialogue_label.skip_typing()
+			return
+
+	if not is_waiting_for_input: return
+	if dialogue_line.responses.size() > 0: return
+
+	# When there are no response options the balloon itself is the clickable thing
+	get_viewport().set_input_as_handled()
+
+	if event is InputEventMouseButton and event.is_pressed() and event.button_index == MOUSE_BUTTON_LEFT:
+		next(dialogue_line.next_id)
+	elif event.is_action_pressed(next_action) and get_viewport().gui_get_focus_owner() == balloon:
+		next(dialogue_line.next_id)
+
+
+func _on_responses_menu_response_selected(response: DialogueResponse) -> void:
+	next(response.next_id)
+
+
+#endregion
+```
+
+There are also 2 other ~200 line scripts in the example UI for managing lines and choices each. But this should be enough to get the gist of it.

@@ -1,0 +1,59 @@
+---
+import type { MarkdownHeading } from "astro";
+
+interface Props {
+  headings: MarkdownHeading[];
+}
+
+const { headings } = Astro.props;
+
+// Body headings only: h1 is used for major sections in some articles, so keep
+// it alongside h2/h3. Deeper headings are details rather than contents.
+const entries = headings.filter((heading) => heading.depth <= 3);
+const minDepth = entries.length > 0 ? Math.min(...entries.map((entry) => entry.depth)) : 1;
+---
+
+{entries.length > 0 && (
+  <aside class="toc-sidebar" aria-label="Table of contents">
+    <nav class="toc-card" aria-labelledby="toc-title">
+      <h2 class="toc-title" id="toc-title">Contents</h2>
+      <ul class="toc-list">
+        {entries.map((entry) => (
+          <li style={`--toc-indent: ${entry.depth - minDepth}`}>
+            <a href={`#${entry.slug}`}>{entry.text}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </aside>
+)}
+
+<style>
+  .toc-card {
+    padding-right: 1rem;
+    font-size: 0.9rem;
+  }
+  .toc-title {
+    margin: 0 0 0.5rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .toc-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .toc-list li {
+    margin: 0 0 0.35rem;
+    padding-left: calc(var(--toc-indent, 0) * 0.9rem);
+  }
+  .toc-list a {
+    color: var(--muted);
+    text-decoration: none;
+  }
+  .toc-list a:hover {
+    color: var(--link);
+    text-decoration: underline;
+  }
+</style>

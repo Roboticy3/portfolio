@@ -4,7 +4,7 @@ title: ""
 description: "Personal site and notes"
 ---
 
-<above-banner>![\[Space reserved for game.\]](aa)
+<above-banner>![\[Space reserved for upcoming videogame.\]](aa)
 <above-banner># Welcome to my personal page
 
 To the side is a software development resume, but this is also a place where you

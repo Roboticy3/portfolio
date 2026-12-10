@@ -1,14 +1,24 @@
 ---
+import type { MarkdownHeading } from "astro";
 import BaseLayout from "./BaseLayout.astro";
 import SectionEntries from "../components/SectionEntries.astro";
 
-const { frontmatter } = Astro.props;
+const { frontmatter, headings = [] } = Astro.props as {
+  frontmatter?: {
+    title?: string;
+    description?: string;
+    date?: string;
+    entries?: boolean;
+    [key: string]: unknown;
+  };
+  headings?: MarkdownHeading[];
+};
 const title = frontmatter?.title ?? "Untitled";
 const description = frontmatter?.description;
 const showEntries = frontmatter?.entries !== false;
 ---
 
-<BaseLayout title={title} description={description}>
+<BaseLayout title={title} description={description} headings={headings}>
   {frontmatter?.title && <h1 class="above-banner">{frontmatter.title}</h1>}
   {frontmatter?.date && <p class="page-meta"><small><time>{frontmatter.date}</time></small></p>}
   <article>
