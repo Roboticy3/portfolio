@@ -1051,3 +1051,879 @@ This line of code probably just hides the balloon if the mutation is not *answer
 That's my bet, at least, because otherwise this is a dead lead.
 
 The best shot for my purposes is probably to refactor this script and just include the closing logic more explicitly. Dialogue Manager Manager :). Responsible for showing and hiding the UI, deciding what conversation to play, and so on. Out of time and energy for today.
+
+# Up and down again
+
+Most of the next day was spent with minor fixes. Boring, but impactful stuff. A
+lot of the code works how I actually think it works now. I also spent some
+time therapeutically assigning custom icons for all my custom scripts, so they
+look different in the editor.
+
+![Custom Node Icons](media/yetiicons.png)
+
+> Custom Node Icons are by gleeson and can be downloaded from the asset store [here](https://store.godotengine.org/asset/gleeson/icodot/). As the screenshot shows, I also added a script for [LimboConsole](https://store.godotengine.org/asset/limbonaut/limbo-console/). I like these addons because they are lightweight compared to equivalents, though be warned the gleeson icons do just dump in your home folder, so it's worth downloading it manually as a zip and placing it in your addons folder. I also used a python script to change the colors of the gleeson icons en-masse to better match my light mode editor. I was truly doing anything except making the damn game.
+
+I also took a short break to work on other things in my life. Over the course of
+this day I stumbled across the reason my post-import scripts weren't working.
+
+I was talking to another programmer about the idea, and checked the documentation
+for [EditorScenePostImport](https://docs.godotengine.org/en/stable/classes/class_editorscenepostimport.html)
+again to make sure I wasn't making anything up. The EditorScenePostImport script
+expects to be set as the "custom script" field in the import settings for an
+imported scene file. I was setting my custom scripts to the "root script" field,
+which had no effect (the script wouldn't even attach, since EditorScenePostImport
+doesn't inherit from Node. Still, it would be nice if this didn't fail silently.)
+
+Since that documentation was written, the "custom script" field had been renamed
+to "import script," which I guess makes sense.
+
+![anger](media/yetiimporting.png)
+
+Frustration aside, this was huge. I could now automatically process Blender files
+to assign items to groups and give them metadata, which was my vector of attack
+for wiring up the dialogue system.
+
+This time, I'm going to present the hard questions *before* moving forward with the devlog:
+ - Is this necessary? Do I need this to happen automatically though a fancy
+ PostImportwhatever script?
+ - Is this relevant? Are there higher priority things to be doing for the game
+ right now?
+
+The answers are No, and No. But I was so excited to finally have these things
+working, that I didn't think twice about using them for everything. It's not
+even necessarily a good design decision. Just convenient, in theory, for me.
+
+Let's consider the case where I do reuse this code for a larger RPG, and maybe
+get some funding and an extra pair of hands on the codebase. There's a decent
+chance, if they are a hardcore programmer type, that they are an editorless type,
+meaning they don't use the Godot editor. A lot of my techniques rely on the Godot
+editor, as a software, being present and running. Two examples: EditorScenePostImport scripts, and managing most of my node references through @export variables. If a Vim-master or Kakouooner
+deemed the Godot editor too inefficient for their blessed hands to use, they would find it fairly frustrating to work
+on this project, and that honestly is a downside. I have met people like that.
+
+If it works, it's convenient for me, because I can use Blender, a software I've
+grown up with since middle-school, as a level editor. But that's only if *everything*
+works, and we'll see the limits of that soon as I start to need more advanced
+interactions than basic dialogue.
+
+Additionally, this is a game with puzzle mechanics, multiple areas, a story arc,
+other things that are more complex and interesting than this automation task. I
+really should have just done it by hand for the course of the jam. Mind you, my
+plan was to submit my project to the Cozy Winter Jam, but that ends in 2 days!
+There's no way I'm going to make it in time. If I hadn't lost 3 days to
+tinkering, I might have been a lot closer. 
+
+That being said, this is the path I took, so it's worth explaining. 
+
+## Getting dialogue data from Blender to Godot and into gameplay.
+Godot will store the actual Dialogue assets and serve as an editor for the dialogue
+via the DialogueManager addon. Blender will then reference the names of conversations
+in it's node names like this: `dialogue-<Name>...` The post import script will
+detect names of this pattern, and assign the metadata `{"d_conversation": "<Name>"}`
+to the collider of that node, if available. Then, the raycast movement controller
+will sample colliders in the scene, and when a character finishes navigating to
+a collider, the controller will ask an InteractableSystem (50 lines for the new system + 10 lines for the new function in the controller. Slightly bloated) to do logic with the
+interactable.
+
+InteractableSystem is important for later, as I want to introduce items that have
+simple, one-line "bubbles" for dialogue above their heads instead of full conversations,
+as well as doors between areas. That script will be responsible for telling the
+difference between the three based on the interactable's metadata.
+
+Once InteractableSystem has made a decision, it passes it's decision to.. I'm
+sorry, DialogueManagerManager (12 lines), to manage DialogueManager's subpar management of
+the dialogue UI with finer control. This is, somehow, a good decision which pans
+out for the better later. 
+
+The way the import script works is similar to the old tool script, the main difference being
+that, once I set the "import script" in all my scenes to my custom import script
+(which can easily be done in batch), all that wiring happens automatically when
+the Godot editor detects changes to that scene.
+
+Much like the old tool script, in the new post import script (75 lines) I'm looking for one of two things which Blender
+can export: a mesh with a physics body child, or the reverse.
+
+```gdscript
+...
+	for s in root.find_children(dialogue_name_filter, "Node3D", true):
+		
+		var result := cmr_compiled.search(s.name) #"dialogue-([A-Za-z0-9]+)" 
+		#so nodes named dialogue-Conversation... will get tagged as dialogue nodes with the conversation "Conversation" attached.
+
+		var conversation = ""
+		if result.get_group_count() >= 1:
+			conversation = result.get_string(1)
+		
+		#print("adding ", dialogue_name_filter, " ", s, " with conversation ", conversation if conversation else "?")
+		if s is CollisionObject3D:
+			s.collision_layer |= 16 #dialogue detection
+			
+			#Conversation stored in metadata
+			s.set_meta("d_conversation", conversation)
+			s.add_to_group(dialogue_group, true)
+		else: for s2 in s.find_children("*", "CollisionObject3D", false):
+			s2.add_to_group(dialogue_group, true)
+			s2.collision_layer |= 16
+			s2.set_meta("d_conversation", conversation)
+		
+		if s is GeometryInstance3D:
+			s.add_to_group(dialogue_overlay_group, true)
+		else: for s2 in s.find_children("*", "GeometryInstance3D", false):
+			s2.add_to_group(dialogue_overlay_group, true)
+...
+```
+
+I did need some additional scripting to achieve the effect I wanted on the dialogue:
+a Disco Elysium style vertical scrolling dialogue with choices at the bottom.
+
+Luckily, the existing "balloon" example code provided by DialogueManager is very
+well documented, and has a clear function which runs when a new dialogue line is
+presented.
+
+```gdscript
+## Apply any changes to the balloon given a new [DialogueLine].
+func apply_dialogue_line() -> void:
+	mutation_cooldown.stop()
+
+	progress.hide()
+	is_waiting_for_input = false
+	balloon.focus_mode = Control.FOCUS_ALL
+	balloon.grab_focus()
+
+	character_label.visible = not dialogue_line.character.is_empty()
+	character_label.text = tr(dialogue_line.character, "dialogue")
+
+	dialogue_label.hide()
+	dialogue_label.dialogue_line = dialogue_line
+
+	responses_menu.hide()
+	responses_menu.responses = dialogue_line.responses
+
+	# Show our balloon
+	show()
+	will_hide_balloon = false
+
+	dialogue_label.show()
+	if not dialogue_line.text.is_empty():
+		dialogue_label.type_out()
+		await dialogue_label.finished_typing
+
+	# Wait for next line
+	if dialogue_line.has_tag("voice"):
+		audio_stream_player.stream = load(dialogue_line.get_tag_value("voice"))
+		audio_stream_player.play()
+		await audio_stream_player.finished
+		next(dialogue_line.next_id)
+	elif dialogue_line.responses.size() > 0:
+		balloon.focus_mode = Control.FOCUS_NONE
+		responses_menu.show()
+		responses_menu.focus_first_item()
+	elif dialogue_line.time != "":
+		var time: float = dialogue_line.text.length() * 0.02 if dialogue_line.time == "auto" else dialogue_line.time.to_float()
+		await get_tree().create_timer(time).timeout
+		next(dialogue_line.next_id)
+	else:
+		is_waiting_for_input = true
+		balloon.focus_mode = Control.FOCUS_ALL
+		balloon.grab_focus()
+```
+
+The example code sets an existing line of dialogue in a black box. I need to
+replace this with code that pushes a new line of dialogue to a stack of entries
+in a VBoxContainer. Say I want to do this feature in under 200 lines. That means
+I have about 50 lines of original code left to do this after all the previous
+setup.
+
+### Clean Code
+The example UI that comes with DialogueManager UI treats the character and
+dialogue line text as separate objects, while a vertical scrolling dialogue
+does not. So the first step is to wrap these two objects into a scene.
+
+I make a script "balloon_improved_dialogue_item.gd" and matching scene (13 lines),
+then replace all of the references in balloon_improved.gd to a "dialogue_line"
+or "character_label" with matching wrapper references to the balloon_improved_dialogue_item.
+
+On the surface, this doesn't do anything, which is great! I have successfully
+encapsulated these two objects into one. I was also able to move them in the
+scene hierarchy under a ScrollBoxContainer and a VBoxContainer, which will handle
+the vertical layout and the scrolling for me, without breaking anything. Since
+balloon_improved.gd references the dialogue item via an `@export` variable, moving
+the item through the scene tree in the editor updated the reference automatically.
+
+![Example Balloon Scene Tree](media/yetiexample.png) ![Improved Balloon Scene Tree](media/yetiimproved.png)
+
+Structurally different (a little visually different, too), functionally still the same. All the chess pieces are
+being put into place. Now it's time to actually make them do something different. Instead of replacing one dialogue item, push more dialogue items into the feed. This is achieved by making a new script BalloonImproveddialogueFeed for the VBoxContainer holding the dialogue items, then taking all the references made in balloon_improved.gd to balloon_improved_dialogue_item and further replacing them with equivalent references to a new reference to balloon_improved_dialogue_feed.
+
+```gdscript
+class_name BalloonImprovedDialogueFeed extends Control
+
+@export var max_items := 100
+var items:Array[BalloonImprovedDialogueItem] = []
+var current_item_index := 0
+var item_count := 0
+
+@export var scroll_container:ScrollContainer
+
+@export var _template:BalloonImprovedDialogueItem
+
+func _ready() -> void:
+	if scroll_container:
+		scroll_container.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
+	items.resize(max_items)
+	remove_child(_template)
+
+func push_dialogue_line(dialogue_line:DialogueLine) -> BalloonImprovedDialogueItem:
+	if max_items <= 0:
+		return
+	
+	var new_item := _template.duplicate()
+	
+	new_item.character_label.visible = not dialogue_line.character.is_empty()
+	new_item.character_label.text = tr(dialogue_line.character, "dialogue")
+
+	new_item.dialogue_label.hide()
+	new_item.dialogue_label.dialogue_line = dialogue_line
+
+	#have to add child now so awaits on inner children work later
+	add_child(new_item)
+
+	new_item.dialogue_label.show()
+	if not dialogue_line.text.is_empty():
+		new_item.dialogue_label.type_out()
+		await new_item.dialogue_label.finished_typing
+	
+	if item_count >= max_items:
+		if is_instance_valid(items[current_item_index]):
+			items[current_item_index].queue_free()
+	else:
+		item_count += 1
+	
+	items[current_item_index] = new_item
+	current_item_index = (current_item_index + 1) % max_items
+	
+	_auto_scroll_down()
+	
+	return new_item
+
+func clear():
+	for i in items:
+		if is_instance_valid(i):
+			i.queue_free()
+	current_item_index = 0
+	item_count = 0
+
+func _auto_scroll_down():
+	if scroll_container:
+		var tween := create_tween()
+		var vscrollbar := scroll_container.get_v_scroll_bar()
+		tween.tween_property(vscrollbar, "value", vscrollbar.max_value, 0.5).set_ease(Tween.EASE_IN_OUT)
+		#fun fact, if the scroll container's vertical scroll mode is not set to "Reserve", the engine
+		#slowly and painfully crashes: https://github.com/godotengine/godot/issues/108407
+		#
+		#two days of my life!
+
+func get_current_item() -> BalloonImprovedDialogueItem:
+	return items[current_item_index] if items[current_item_index] else _template
+```
+
+I actually wasn't able to get the feed script under 50 lines. The "two days of my life!" comment is inherited from a previous time I implemented a similar scrolling dialogue system. I couldn't figure out the behavior of automatically scrolling to the end, so I just copied my code from that earlier project.
+
+Adapting the balloon_improved.gd script to match this actually involves removing some code. Besided replacing the `balloon_improved_dialogue_item` references with `balloon_improved_dialogue_feed.get_current_item()`, the ~10 lines of code for setting up the current item is replaced simply with `await balloon_improved_dialogue_feed.push_dialogue_line(dialogue_line)`. The result is Disco Elysium style scrolling dialogue, still minimally styled, powered by the DialogueManager addon. This is a good jumping off point for the puzzle system later.
+
+I'm behind on the jam, and likely won't make the deadline. That's ok. The Cozy Winter Jam is not a competitive jam. Writing along with this project, I'm more interested in avoiding the common mental pitfalls that infect my projects, and how to avoid them in practice. If I could get the puzzle system up and running, and a few basic examples up in time for the deadline, though, that would be cool, and I will try to get two maps with puzzles by 10pm on Monday.
+
+## Doors
+I was feeling confident after I ran my post import script for parsing dialogue
+data out of node names. It worked, after all. And it only took me.. maybe 2
+hours to set up?
+
+How hard could it be to extend this pattern for doors?
+
+Doors are simply interactables which, instead of causing dialogue to open, cause
+the map to change. Strictly speaking, I want two levels of map, one is called an
+"area", and loads without unloading other loaded areas, and the next level up is
+called a "map". Maps contain a set of areas, and changing maps does unload other
+maps. However, this hierarchy is out of scope for the jam, I would just be
+implementing maps with no sub-areas.
+
+When moving from one map to another, you also need to know where to put the player.
+For example, the main "Cave" map has 3 entrances, in addition to the central
+spawn point where the player is first introduced to the game. Depending on which
+door the player enters from, they spawn in a different place. 
+
+So, I came up with a naming pattern. Much like the `dialogue-<Name>...` pattern
+for dialogue interactables, doors have the pattern `door-<Map>-<Spawn Location>`.
+
+After 3 hours of tinkering, I couldn't get this to work. There were a few issues.
+
+First of all, before this point, doors had not been separated from the rest of the
+map as their own objects. I had to go into Blender and make sure they were separated.
+
+Second, the pattern for doors was more complex than dialogue. I'm not unfamiliar
+with regex patterns, but for some reason, I wasn't able to get the nodes to "catch on".
+When I did get the patterns to match, the `add_to_group` method, which was working
+just fine for the dialogue nodes, appeared to do nothing for the door nodes. 
+The post import scripting relies on the add_to_group method to function, so if
+it doesn't work, I'm at an impass.
+
+At that point, I was very tired. It was probably something obvious, but because
+I was pushing myself again to grind out features, I just couldn't do it. 
+
+Third. I had not implemented a map changing system before this point. This was surprisingly easy.
+I looked up how to do it without blocking the main thread. This was my first time
+doing it with a proper loading screen and everything. The result came out pretty nice.
+But it was still another layer between me and the feature getting implemented.
+
+Loading script is pretty cool. The CanvasLayer just sits idly over the rest of the game with a high layering priority, ready to black everything out with "fade_in", then fade out with "fade_in" in reverse when loading is done. Since the `finished` signal emits before the animation plays, any slow `instantiate` calls or other operations made synchronously with that signal prohibit the loading screen from going away. Not perfect, but it's more than enough for now.
+
+```gdscript
+class_name LoadingPanel extends CanvasLayer
+
+@export var anim_player:AnimationPlayer
+
+func _ready() -> void:
+	set_process(false)
+
+# https://uhiyama-lab.com/en/notes/godot/dynamic-loading-resource-management/
+var current_path:String
+func start(path:String):
+	# 1. Request the load on a separate thread
+	ResourceLoader.load_threaded_request(path)
+	anim_player.play(&"fade_in")
+	current_path = path
+	set_process(true)
+
+var result_resource:Resource
+func _process(_delta: float) -> void:
+	var progress := []
+	var status := ResourceLoader.load_threaded_get_status(
+		current_path, progress
+	)
+	
+	match status:
+		ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			print("Loading: %d%%" % int(progress[0] * 100))
+		ResourceLoader.THREAD_LOAD_LOADED:
+			result_resource = ResourceLoader.load_threaded_get(current_path)
+			print("Finished loading %s as %s" % [current_path, str(result_resource)])
+			finish()
+		ResourceLoader.THREAD_LOAD_FAILED:
+			print("Loading %s failed", current_path)
+			finish()
+		ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			print("%s is not a valid resource path in threaded request" % current_path)
+			finish()
+
+signal finished(result)
+func finish():
+	finished.emit(result_resource)
+	anim_player.play(&"fade_in", -1, -1.0, true)
+	set_process(false)
+```
+
+I stared and stared at my import script, but staring at my code unsurprisingly did
+not make it behave any differently! The doors would not import into the scene
+and would not work properly.
+
+# Better doors and bubbles
+Same as with the post import scripts, the solution came to me when I stopped
+working on the game. I had to tab into Blender to save the file because unstashing
+a change in my repo had caused a conflict in the main "Cave.blend" file. 
+Immediately, I spotted the issue. 
+
+Doors were named stuff like "door-LowerCave-cave": The "cave" spawn point in
+the "LowerCave" map. Good. But something is missing. My postimport script
+processes physics bodies already picked up by the imported, but nothing is
+telling the importer to pick this up as one of those. I have to rename it
+to "door-LowerCave-cave-col" to work. This was the case for all the door objects,
+and that was why my postimport script was not working on them as expected.
+
+Well, I did take a break. So let's criticize this approach to doors a little 
+before actually going in and doing it.
+
+`door-<Map>-<Spawn>` is error-prone, since the names of both the maps and spawns
+may change (this is also true for dialogue, but here there's more obvious room
+for improvement). We can make this better by only making the doors reliant on
+one name: `door-<Door>`. Then, in a file or list of files, I can describe the
+doors, describing which areas connect them, as well as adding other data later,
+such as if I want to make a door have dialogue under certain conditions.
+
+This way, we're only reliant on one name. If we make the door files godot scenes,
+and load the two maps they connect as PackedScenes, they will even tolerate
+map renames made in the editor automatically. 
+
+When the player interacts with a door object, the interactable system will then
+redirect their interaction to the appropriate door scene based on the door's metadata.
+That door scene will then query the map change system I made earlier to change
+the map. Even earlier, I made a player spawning system, which the door system can
+also query to spawn the player at the appropriate position.
+
+Now, if I was feeling greedy, I would preemtively try to automate all of this.
+After all, what is a door but a directed edge to a spawn point? I can just grep
+the spawn points in the post import script and barf out automatically generated
+door scenes to a directory on import. But given how that kind of thinking has
+treated me on this project, I'll file this thought away.
+
+Along the way, I'll also add two commands to that developer console I added to
+the project earlier, one for loading doors directly via their full path, and
+one for forcing interaction with an object in the scene via it's nodepath. The
+first one will help me debug that the door loading system works properly, while
+the second will help me debug the interaction system separately.
+
+I set up a MapLoadingDoor resource type, instead of a scene, to be more compact,
+and logic to load doors instead of maps, and of course, it did nothing.
+
+When I inspected the spawn points in the LowerCave scene, I realized the postimport
+script was crashing when processing the LowerCave scene, and so it was failing to
+acknowledge some updates I made to the spawn point needed for the door loading code to
+recognize the spawn point as a valid spawn.
+
+EditorScenePostImport scripts will put a popup over the editor saying "Did you
+return a Node-derived object in the _post_import method?" If the answer is yes,
+and the popup still appears, that means the _post_import method is exiting early
+due to an error. By placing print statements in the import method, and tracking
+where they stop appearing, I was able to exactly trace the crash to an invokation
+of RegEx.search. That method is NEVER supposed to crash, but sure, whatever. The
+ghost of bad automation is haunting my attempts to escape it.
+
+```gdscript
+	print("set spawn groups")
+	
+	for s in root.find_children(dialogue_name_filter, "Node3D", true):
+		
+		print("processing dialogue item ", s)
+		
+		var result := cmr_compiled.search(s.name)
+
+		#statements stop appearing here, meaning the crash occured exactly at cmr_compiled.search(s.name)
+		print(result.strings)
+		var conversation = ""
+		if result.get_group_count() >= 1:
+			conversation = result.get_string(1)
+		else:
+			print("Dialogue candidate ", s, " had bad name pattern!")
+			continue
+		
+		print("adding ", dialogue_name_filter, " ", s, " with conversation ", conversation if conversation else "?")
+```
+
+Well, while regex is nice, it's not the least powerful tool we can use here.
+
+I've settled into a pattern for node names: `func-<tag1>-<tag2>-...`. This can
+be achieved with a simple String.split call, which should be less(?) error prone
+than the RegEx logic.
+
+...
+
+.............
+
+It did take an hour, but the bad code has been unrolled. I don't think this is
+entirely my fault, but the main takeaway here is that postimport scripts are
+very powerful and very dangerous.
+
+This new string split logic also made the postimport script shorter and cleaner,
+making it a lot easier to at least detect door objects in the world and link
+them to door resources. Before doing more postimport stuff, though, lets modify
+the developer console command to open a door so it accepts a name instead of a
+full path. This is how the DoorManager will decide which door to open, so it's
+essential that this works before moving forward.
+
+Currently, the command to open a door looks like this:
+
+```gdscript
+func sv_open_door(door_path:String):
+	map_loading_system._sv_request_open_door(door_path)
+```
+
+That hides a bit, but not much. The door files are just resources that
+store a map and a spawn location. The map loading system freezes or unloads the
+current map, loads the next map, then requests the avatar spawning system to
+place a Yeti at the desired location.
+
+Here's the DoorManager script.
+
+```
+class_name DoorManager extends Node
+
+@export_dir var door_sources:Array[String]
+@export var door_name_suffix := ".tres"
+@export var map_loader_group := &"sv_map_loader"
+
+func lookup_door(door_name:String):
+	var door_file_name := door_name + door_name_suffix
+	for c in door_sources:
+		var door_path := c.path_join(door_file_name)
+		#Don't load the door yet, since that's the domain of the loading screen.
+		if ResourceLoader.exists(door_path):
+			return door_path
+	return ""
+
+func request_door(door_path:String):
+	get_tree().call_group(map_loader_group, &"_sv_request_open_door", door_path)
+```
+
+DialogueManagerManager is very similar in shape. One thing I'm worried about, and
+will check for later, is that when the game is exported and the .tres (text resource) files are
+exported to .res (binary resource) files, these references will break, but we'll
+cross that bridge when we get there.
+
+If the console simply references the door manager, the following should work.
+
+```gdscript
+func sv_open_door(door_name:String):
+	var path = door_manager.lookup_door(door_name)
+	if path:
+		door_manager.request_door(path)
+```
+
+It does*. I assumed this was enough testing to move on. After another hour of
+scripting, everything was wired up, and the importing logic was also generally
+more healthy. I had also taken the opportunity to actually write dialogue for
+a lot of the random interactables in the world.
+
+You can walk up to a door and interact with it, and it will take you to a new
+map. Unfortunately, if you then go through a second door, two maps start to layer
+on top of each other.
+
+![Two maps layering on top of each other after going through two doors](media/yetilayering.png)
+
+The issue is that the map loading logic identifies existing maps via a group. I
+had neglected to add the root of the new map to that group. After all the
+automation work I'm mysteriously obsessed with in this project, that step is
+manual.
+
+Godot can actually be wired to do it for you. If I simply make a "base scene"
+for levels (just a Node3D added to the group), then make all future levels as
+Inherited Scenes of the base scene, I'll never have to manually click that button
+ever again. Doors now work. Cool.
+
+## Decision Time
+This isn't the only problem with the project at this point, though. If I want to
+meet the jam deadline.. tomorrow!! I have to cut my puzzle game ambitions. I
+had plans to implement it, but it's just out of budget. I have other things I 
+want to work on. I'm still looking for a job. I'm still trying to move. It's
+moreso a matter of priority.
+
+Yeti's room is a mess! This was supposed to be a commentary on my experience with math, and how getting obsessed with problems sometimes came at the cost of my health. But I don't have time to make the actual math part. I think it would be much more rewarding to make a game
+about cleaning up Yeti's abode. Making the bed. Patching the leak. Fixing the
+broken cabinet. Setting up the bench. Taking the trash out. I could make an outdoor area where he gets wood to make a new
+cabinet door, and can throw out trash in a dumpster.
+
+Even that wouldn't make the jam deadline, but I could at least have it done by
+this week. And most of the big technical challenges are over. I would need a
+light inventory system to deal with the "puzzles" of fixing Yeti's room.
+
+Since all the math puzzles have intended solutions, I could also hard-code them as
+dialogue trees, instead of writing a proof verification system. 
+
+Features:
+ - 1 Outdoor area with dumpster, timber, driveway with frozen up car.
+ - Weather effects (snow)
+ - Slower walking in the snow
+ - Different footstep sound effect in the snow
+ - Low code inventory system
+ - InteractionSystem interacts with inventory system
+ - DialogueManager reacts to inventory system
+ - Tool cabinet and exercise bike in lower cave. 
+ - Tool cabinet has uncharged
+ battery which can be charged by the exercise bike. 
+ - Tool cabinet has jumper cables which can jump the car with the charged battery.
+ - Tool cabinet has toolkit to fix the cabinet with lumber.
+ - Drawing charcoal can be sowed away with lumber.
+ - Puzzle solutions are all hard-coded.
+ - Voiced radio conversation in lower cave. "You can come back to the real world whenever you want"
+ - Intro and outro music. Radio music. Outdoor dramatic backing track.
+ - Once all the trash is cleaned, coal is put away, the bed is made, and the car
+ is charged, the player can drive off, winning the game.
+
+That's still a lot of work. I was hoping to have this project out of the way by
+today. I can't believe how lofty that is. I did vibecode a lot in college. Maybe
+that's been giving me unrealistic expectations.
+
+Ok. This is 14 tasks. I'm going to give myself 5 days to do it all. Around 5
+tasks per day.
+
+My first 5 tasks will be 
+ - 1 Outdoor area with dumpster, timber, driveway with frozen up car.
+ - Weather effects (snow)
+ - Slower walking in the snow
+ - Different footstep sound effect in the snow
+ - Voiced radio conversation in lower cave. "You can come back to the real world whenever you want"
+
+Then I will focus on the inventory system. For today, I still have two things
+to do.
+
+## Bubbles
+While I was improving the postimport logic, I also laid out the interaction
+framework for bubbles. Bubbles are like a lighter version of dialogue. They
+appear briefly over an entity, displaying a little text, then disappear. This
+was one of my favorite features from Disco Elysium, because it added so much to
+the world without being intrusive. 
+
+In this game, some interactive objects will contain a bubble instead of a full
+conversation. The InteractableSystem will then ping a BubbleManager with the
+object and the bubble text, and the bubble manager will show a short dialogue
+over the "head" of that object (it's center in most cases.)
+
+Since the game can already detect when it wants to show a bubble, I'll start by
+creating the bubble UI.
+
+The bubble UI is another copy of the DialogueManager example balloon. This time,
+instead of making it into a vertical feed, I'm making it into a clock-based
+automoton that automatically progresses through dialogue until it runs out, then
+closes. Every 5 seconds, a dialogue choice is chosen based on BalloonBubble (copied script from example_balloon.gd) and its current `dialogue_line.responses`. If no responses remain, the bubble closes using
+an AnimationPlayer. The AnimationPlayer is also responsible for setting the bubble to not be visible.
+
+The total changes amount to 25 lines of code. Let's see if I can keep this feature under 200.
+
+I also changed the layout of this scene in the editor so that there is no
+visible response menu, and the dialogue grows its container instead of wrapping,
+both of which are better for UI elements positioned over objects in the world.
+
+The new BubbleManager holds a set of BalloonBubbles. When asked to show a bubble
+on an interactable, it should pick a bubble from it's instance list, and attach
+it to the target.
+
+I'm trying to avoid a pitfall that killed one of my other projects intended for
+play on the web, which is that repeatedly creating and deleting objects is very,
+very expensive. Since multiple bubbles can be visible on screen at one time,
+BubbleManager ensures that A. this amount is limited, and B. these bubbles are
+allocated ahead of time. Probably not necessary for this project, though. If it
+poses problems, I should remove the feature for being an unnecessary source of
+complexity.
+
+
+
+After another few hours, the bubbles are working! I added additional checks too
+to make sure the same interactable doesn't get multiple bubbles at the same time.
+I think I did it in budget, too. Let's see.
+
+```gdscript
+class_name BubbleManager extends Node
+
+@export var max_bubbles:= 10
+var bubble_instances:Array[BalloonBubble] = []
+
+@export_dir var conversation_sources:Array[String]
+@export var conversation_name_suffix := ".dialogue"
+
+@export var dls:DirectoryListSearch
+@export var ui_root:Node
+
+@export var _template:BalloonBubble
+
+# Called when the node enters the scene tree for the first time.
+func _ready() -> void:
+	remove_child(_template)
+	
+	bubble_instances.resize(max_bubbles)
+	for i in max_bubbles:
+		bubble_instances[i] = _template.duplicate()
+		bubble_instances[i].visible = false
+		bubble_instances[i].position = Vector2.ONE * 200 * (i + 1)
+		ui_root.add_child(bubble_instances[i])
+
+func _find_unused_bubble_idx(bubble_data:DialogueResource) -> int:
+	var lowest_available := -1
+	for i in max_bubbles:
+		if lowest_available == -1 && !is_bubble_active(bubble_instances[i]):
+			lowest_available = i
+		if bubble_instances[i].dialogue_resource == bubble_data:
+			return -1
+	return lowest_available
+
+func is_bubble_active(bubble:BalloonBubble):
+	return bubble.visible
+
+func lookup_bubble(bubble_name:String) -> DialogueResource:
+	return dls.lookup_and_load(bubble_name, conversation_name_suffix, conversation_sources, "DialogueResource")
+
+func request_bubble(bubble_data:DialogueResource, interactable:Node) -> int:
+	var idx := _find_unused_bubble_idx(bubble_data)
+	if idx == -1:
+		return idx
+	
+	var bubble := bubble_instances[idx]
+	bubble.interactable = interactable
+	bubble.start(bubble_data)
+	
+	return idx
+```
+
+50 lines for the manager. DirectoryListSearch is an abstraction made for behavior
+used by DialogueManagerManager and DoorManager. If something goes wrong with my
+scheme of loading resources from a list of directories later, like I suspect it
+will, I'll also be able to isolate it to that class. Since that saves as much
+code as it adds at least, I won't count it for this feature.
+
+```gdscript
+func position_bubble() -> void:
+	var camera_found:Camera3D
+	var viewport_found:Viewport
+	if interactable:
+		viewport_found = interactable.get_viewport()
+		if !viewport_found:
+			viewport_found = get_viewport()
+		
+		if viewport_found:
+			camera_found = viewport_found.get_camera_3d()
+	
+	if viewport_found:
+		if interactable is Node3D and camera_found:
+			var v_pos := Vector2(camera_found.unproject_position(interactable.global_position))
+			position = v_pos + offset * Vector2(viewport_found.get_window().size)
+		else:
+			var size := viewport_found.get_window().size
+			if size.x > 200 and size.y > 60:
+				position = Vector2(randf_range(100, size.x - 100), randf_range(30, size.y - 30))
+			else:
+				position = size * 0.5
+```
+
+This is code I added to BalloonBubble. For 20 lines, it positions the bubble
+each frame.
+
+```gdscript
+extends Node
+
+@export var balloon_bubble:BalloonBubble
+
+func auto_respond():
+	
+	if !balloon_bubble:
+		return
+	
+	if !balloon_bubble.dialogue_line:
+		return
+	
+	var responses := balloon_bubble.dialogue_line.responses
+	#print("auto responding to ", responses)
+	if responses.is_empty():
+		balloon_bubble.finish()
+		return
+	
+	balloon_bubble.next(responses[0].line_id)
+
+
+func _on_timer_timeout() -> void:
+	auto_respond()
+```
+
+This is the script that progresses bubble dialogue automatically. This way,
+I can make bubbles actually have quite elaborate structure while still being
+noninteractive. 25 lines. Probably a little over 100 total for the whole feature.
+
+![Screenshot with bubbles](yetibubbles.png)
+
+And that's it! There's some extra 1 line changes here or there so the old systems
+cooperate, but that's all the big stuff. Just one problem. Doors broke.
+
+Now that the structure of the interactable system is better defined, most
+problems are absolutely destroyed by Godot's breakpoint system. Most good
+code environments have one. Just drop a point on any line of code in the codebase,
+and when that line of code is passed, execution is suspended and you're shown
+a snapshot of the program state, including a stack of which functions have been
+calling which other functions.
+
+It turns out, when I changed my file loading to be handled by DirectoryListSearch,
+I accidentally changed the return type of BubbleManager's function to search for
+a bubble from DialogueResource to void, meaning the InteractableSystem couldn't
+confirm a bubble exists before opening it. 
+
+## Applied Bubbles
+One thing I really wanted to do with bubbles was place a trigger in the map that
+plays a bubble over Yeti's head. 
+
+There's a point in LowerCave where you can kick a roll of toilet paper into the
+"John" (internal name), a cavernous hole with a special collider on it to stop the player from
+falling in. If I put a trigger in that hole that detects the toilet paper, I
+could have a bubble appear above Yeti's head like "Why did I do that!?"
+
+First, I need a script for the toilet paper to tell the John who done it.
+
+```gdscript
+class_name RigidbodyMemory extends Node
+
+##Remember entities that interact with this body
+
+@export var body:RigidBody3D
+@export var memory_group := &"a_body"
+@export var memory_size := 10
+
+var memory:Array[PhysicsBody3D]
+var next_memory := 0
+
+# Called when the node enters the scene tree for the first time.
+func _ready() -> void:
+	memory.resize(memory_size)
+	
+	body.contact_monitor = true
+	body.max_contacts_reported = max(body.max_contacts_reported, 1)
+	body.body_entered.connect(_on_body_entered)
+
+func _on_body_entered(b:Node):
+	if memory_size < 1:
+		return
+	
+	if b.is_in_group(memory_group):
+		print("remembering ", b, " at ", next_memory)
+		memory[next_memory] = b
+		next_memory = (next_memory + 1) % memory_size
+
+func get_most_recent() -> PhysicsBody3D:
+	var current_memory := (next_memory + memory_size - 1) % memory_size #fun fact, negative modulos don't work in gdscript.. at least not the last time I checked.
+	var candidate := memory[current_memory]
+	if is_instance_valid(candidate):
+		return candidate
+	return null
+```
+
+Circular buffer, my one and only.
+
+Then, all the John area needs to do is read that memory, and look for a "head"
+node that's below that memory in the scene tree to select a location for the bubble.
+
+```gdscript
+extends Area3D
+
+@export var bubble_manager_group := &"sv_bubble_manager"
+@export var head_group := &"a_head"
+@export var memory:RigidbodyMemory
+
+# Called when the node enters the scene tree for the first time.
+func _ready() -> void:
+	body_entered.connect(_on_body_entered)
+
+func _on_body_entered(body:Node):
+	if body.name.contains("ToiletPaper"):
+		var recent := memory.get_most_recent()
+		var head_found :Node
+		for h in get_tree().get_nodes_in_group(head_group):
+			if recent.is_ancestor_of(h):
+				head_found = h
+				break
+		get_tree().call_group(bubble_manager_group, &"_sv_request_bubble", "ToiletPaperWhy", head_found)
+```
+
+![Video of feature working](https://drive.google.com/file/d/1xoBoCGUhO_t4OYyca3GesRmDGUhu0BqB/view?usp=sharing)
+
+First try!
+
+I'm out of time for today. I'm not sure if I have time to actually execute the
+plan that I made earlier in a reasonable amount of time, but if I have a day to
+put aside, I'll see if I can put it towards this.
+
+## Reflection for today
+I have a good set of systems. What I would probably change first if I were scaling this
+up to a larger RPG is the character controller / character avatar complex. It
+still has some stink from the Jeheno controller and the parts that I did make were
+very rushed. What definitely want to keep is the code for interacting with a
+world using a mouse cursor and interacting with objects. That's a great basis
+from which I could further customize a UI, build more areas and interactions, 
+write dialogue, and generally produce experiences from.
+
+I do have time tomorrow, but I think it would be smart to step back from this
+project for at least a day, since the first "leg" of implementing basic movement and interaction is over,
+and I'm really, really tired. And I have work on Tuesday. So it's probably (hopefully)
+going to be a few days before I continue this devlog.

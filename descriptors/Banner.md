@@ -91,4 +91,5 @@ normally.
 The banner spacer element in content does not shrink to account for <above-banner>
 elements before it.
 
-Index pages do not get a banner spacer element.
+Index pages are not recieving a banner spacer element, leading to hidden text.
+Push the text on index pages down just like 

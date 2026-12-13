@@ -48,6 +48,7 @@ const isActive = (href: string) =>
         --code-bg: #f6f8fa;
         --max: 50vw;
         --banner-full-height: clamp(160px, 40vh, 480px);
+        --banner-wave-height: 24px;
       }
       @media (prefers-color-scheme: dark) {
         :root {
@@ -188,6 +189,13 @@ const isActive = (href: string) =>
       nav a { color: var(--link); text-decoration: none; font-weight: 500; }
       nav a[aria-current="page"] { color: var(--fg); text-decoration: underline; }
       main { padding-bottom: 3rem; }
+
+      /* Anchor jumps (table of contents, heading links) land under the
+         minimized banner otherwise. Leave the wave strip plus a little
+         breathing room above the target heading. */
+      main :where(h1, h2, h3, h4, h5, h6)[id] {
+        scroll-margin-top: calc(var(--banner-wave-height) + 1rem);
+      }
 
       /* Page content begins at the top of the document. A spacer before the
          first ordinary block clears the maximized banner; anything tagged

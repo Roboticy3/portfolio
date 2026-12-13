@@ -150,6 +150,40 @@ try {
     throw new Error("index page entries are not below the maximized banner");
   }
 
+  // Clicking a table-of-contents entry must leave the target heading below the
+  // minimized banner instead of tucked underneath its wave strip.
+  await page.goto(process.argv[5] ?? `${baseUrl}/media%20rows/`);
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => {
+    const link = Array.from(document.querySelectorAll(".toc-list a")).find(
+      (anchor) => anchor.textContent?.trim() === "Mixed with text",
+    );
+    link?.click();
+  });
+  await page.waitForTimeout(200);
+  const toc = await page.evaluate(() => {
+    const heading = document.getElementById("mixed-with-text");
+    const banner = document.querySelector("[data-site-banner]");
+    return {
+      scrollY: window.scrollY,
+      headingTop: heading?.getBoundingClientRect().top ?? null,
+      bannerBottom: banner?.getBoundingClientRect().bottom ?? null,
+      scrollMarginTop: heading ? getComputedStyle(heading).scrollMarginTop : null,
+    };
+  });
+  if (toc.headingTop === null || toc.bannerBottom === null) {
+    throw new Error("table of contents: missing target heading or banner");
+  }
+  if (toc.scrollY <= 0) {
+    throw new Error("table of contents: page did not scroll to the target heading");
+  }
+  if (toc.headingTop < toc.bannerBottom) {
+    throw new Error(
+      `table of contents target is under the banner: heading top ${toc.headingTop}, banner bottom ${toc.bannerBottom}`,
+    );
+  }
+  console.log("toc", toc);
+
   console.log("Banner checks passed");
 } finally {
   await browser.close();
