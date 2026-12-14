@@ -4,8 +4,26 @@ title: "Devlog!"
 description: "A log of development, served straight to your face."
 ---
 
+# This article
+This article is an extensive devlog of pretty much everything I'm doing for this
+project. It is not meant to be read in full. My goals are twofold. 
+
+First. When I look for tutorials on how to do things in Godot online, I find 
+that the gaps are not filled in: how does this feature integrate into the rest
+of my game? If you want to use a feature that I'm using, you can follow along
+the relevant contents to build it yourself. The code and assets for this particular
+project are also open source on [my github](https://github.com/Roboticy3/YetiGame).
+Good artists copy, great artists steal.
+
+Second. I tend to "lose myself" when faced with a big, long horizon programming
+challenge. I've talked about this already with [Lageta and Moon Science](../games/Lageta%20and%20Moon%20Science.md).
+My hope is that writing things down more rigorously will help me see when I'm
+being inefficient more quickly.
+
 # Premise and Jam
 I'm aiming to submit to the [Cozy Winter Jam](https://itch.io/jam/willosuna-cozy-winter-jam) and build infrastructure for an ongoing RPG project. I've also been thinking a lot about math and how to make a good math puzzle game, possibly one that can be enjoyed by my students.
+
+Goals of the project are to build solid RPG systems that I can re-use later, and to not use AI. For longer term projects, I don't have anything against programming, or even making assets using AI on paper. But in my experience, not being prepared for the scope and exact architecture of your project can really backfire when you have a x100 developer that can get any feature "looking right" effectively instantly. I did consult chatbots about once a day when I got stuck on the first week, but their answers were low quality, and especially after the project got moving I really didn't use it anymore.
 
 My premise is a lonely Yeti who passes his cold winter living in a cave engaging in his favorite hobby: [Peano algebra](https://proofwiki.org/wiki/Definition:Peano_Structure)! Through a series of proof-puzzles, the player learns addition, and subtraction. No matter the age or math level, the students I get seem to struggle a lot with their basic four functions. They just don't know how to add and subtract, and it gets in the way when something more complex like functions or polynomials gets introduced in their class. Peano algebra could be for this good because it covers these concepts in a way that is familiar, but not so easy that you could ignore the details.
 
@@ -25,9 +43,7 @@ Maybe I could have prioritized my time better. Maybe I could have gotten a real 
 
 # Barely Working
 
-It's the next day. My ideal with this project is to not fall into loops. One way of approaching this is to avoid programming. You may think that I'm about to vibecode my whole project. But the jam forbids AI-generated content. I also think this is lazy. Like, lazy about being lazy. Programmers have been getting crafty about not writing code for decades, and you don't need AI to do it.
-
-Let's get this CRPG controller set up, for example.
+Let's set up a basic CRPG controller.
 
 Classic Role Playing Games typically feature a birds-eye-view camera perspective, where the user clicks to move their in-game "avatar." The avatar then navigates through the world on their own to reach the destination. I will achieve this in Godot using under 100 lines- uh, sorry, 200 lines of code.
 
