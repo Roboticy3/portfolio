@@ -1519,8 +1519,8 @@ than the RegEx logic.
 .............
 
 It did take an hour, but the bad code has been unrolled. I don't think this is
-entirely my fault, but the main takeaway here is that postimport scripts are
-very powerful and very dangerous.
+entirely my fault, RegEx should not crash. But the main takeaway here is that postimport scripts are
+finnicky. I think I will use them with more caution in future projects.
 
 This new string split logic also made the postimport script shorter and cleaner,
 making it a lot easier to at least detect door objects in the world and link
@@ -1911,7 +1911,7 @@ func _on_body_entered(body:Node):
 First try!
 
 I'm out of time for today. I'm not sure if I have time to actually execute the
-plan that I made earlier in a reasonable amount of time, but if I have a day to
+plan that I made earlier without incurring too much stress, but if I have a day to
 put aside, I'll see if I can put it towards this.
 
 ## Reflection for today
