@@ -1646,7 +1646,7 @@ Features:
  battery which can be charged by the exercise bike. 
  - Tool cabinet has jumper cables which can jump the car with the charged battery.
  - Tool cabinet has toolkit to fix the cabinet with lumber.
- - Drawing charcoal can be sowed away with lumber.
+ - Drawing charcoal can be stowed away with lumber.
  - Puzzle solutions are all hard-coded.
  - Voiced radio conversation in lower cave. "You can come back to the real world whenever you want"
  - Intro and outro music. Radio music. Outdoor dramatic backing track.
@@ -1943,3 +1943,333 @@ I do have time tomorrow, but I think it would be smart to step back from this
 project for at least a day, since the first "leg" of implementing basic movement and interaction is over,
 and I'm really, really tired. And I have work on Tuesday. So it's probably (hopefully)
 going to be a few days before I continue this devlog.
+
+# Intermission: Crisis
+Last night I found that the game was running poorly in the web. There's a lot of
+superstition around web performance in Godot, but my gut feeling was correct:
+audio. I had to convert the audio files from .wav to .ogg for sfx and .mp3 for
+music. It was a little tedious, but I have ffmpeg downloaded as a terminal utility, so I just went through and converted all the assets I needed in place, then rewired them in the editor. I did try to do this through a script, but generating the arguments for the ffmpeg subprocesses was a too awkward and I only had around 15 files to convert anyway, so I just did it manually. This fixed the lag, at least on my computer. 
+
+However, that process revealed some files in the git repo that I saw as "noise."
+Cache files, basically. Build artefacts, Ableton recording samples. I thought I
+had added these to .gitignore earlier, but I clearly didn't. They have been sitting
+in my git history and updating for a long time.
+
+I decided to try a new tool, [git-filter-repo](https://github.com/newren/git-filter-repo),
+to revise the history. I ran a command based on the guides on their github page
+to doctor a folder from the version tree, and could only watch in horror as git-filter-repo proceeded to, very efficiently, delete my
+entire repo from my computer.
+
+Ok. No problem. Luckily, I recently pushed to GitHub. I can make a fresh clone. 
+But in the fresh clone, the Godot editor crashes on startup. Even in recovery
+mode, I can't open the project.
+
+My solution was to go to sleep. I didn't intend to put hours into the project
+on that day, I just wanted to deal with the web performance. Maybe the problem
+would fix itself?
+
+# Patience Rewarded
+The next day now, the problem partially fixed itself. I can launch the project
+in recovery mode. That means the crash is caused by one of 4 things:
+ - Tool scripts... Uh oh
+ - EditorPlugin scripts. We don't have any of these.
+ - GDExtension addons. LimboConsole has a GDExtension binary. We could try disabling it.
+ - Scene loading. We do have a good variety of scenes, but I don't think this is the cause.
+
+The ever problematic EditorScenePostImport script is a tool script. I haven't
+mentioned it, but it's been causing crashes here and there. It's possible that
+it's good behavior is relying on the scene being fully imported already, so
+recloning the project, and thus reimporting all scenes with the postimport script,
+puts the editor into a crash loop. The first thing I will try is adding a lot
+more error handling to that thing. 
+
+If that doesn't work, I'll try disabling LimboConsole. There could be an issue
+with that plugin, after all.
+
+Luckily, my first approach solved the problem. For some reason, checking for
+null nodes in a post import script where, let me remind you, the nodes are
+just abstract representations of objects in the glb file on the disk, and should
+never be null, fixes the crash. That's two issues with these postimport scripts
+now that really shouldn't exist. These are the kinds of errors that make people
+recede into only ever writing in uber-type-safe languages. A rust extension would
+have not even compiled without making me account for the null case. Oh well.
+
+The editor now loads. Unfortunately, the game launches to the grey screen. After
+some debugging, I was able to add a check to the spawner system that prints an
+error when no suitable spawner was found to place the player character. Indeed, 
+this is the source of the error.
+
+This was happening because the game scenes had simply not reimported using the
+updated postimport script yet, still behaving like it didn't exist at all because
+of the earlier Recovery Mode project launch. Reimporting the game scenes fixed 
+the issue.
+
+I was also able to at least delete the noisy files from the current version of the
+repo, and add these directories to the .gitignore for future versions, along with
+the relevant fixes.
+
+Well that's one hour of the day gone.
+
+My priorities on the todo list have changed since writing it. I have different
+ideas on how I want to approach the rest of the game content now. 
+
+## Writing
+The game systems are largely complete. Arguably still needed are:
+ - Some kind of logic for the progression system
+ - Dialogue cards to mimic a proper puzzle system. Puzzles will be hard coded,
+ but a hand and card playing system would really help sell the effect.
+
+To understand how these systems should work, it would greatly help to have 
+the game's dialogue already, so my idea for today is to write all of it. 
+
+Every conversation, every environmental bubble, every bit of text that I can
+think of.
+
+Immediately this runs into limitations of the DialogueManager plugin. This plugin
+has very good integration with gdscript. You can pass objects to DialogueManager,
+then call functions on those objects from dialogue trees. The intended use case
+for this is either checking if something is true or false before displaying
+a dialogue line or response option, or doing something in code when a dialogue
+line appears.
+
+The weakness in this design is fairly subtle, and not something I can fix easily.
+The thing is, I want to display a "card." A card is information that appears on
+a response. Generating the card involves running code when a response appears.
+In the current architecture, code can only run with a dialogue line.
+
+The last time I tried to make my own dialogue system, I ran into the same limitation.
+It turns out the solution, in the long term, is to not distinguish between
+dialogue lines and responses. A "response" is just an unlabeled edge to another
+dialogue line, containing the response text, which then has one edge to the next dialogue line, which
+actually displays on screen when the response is selected. The "response" is characterized by a dialogue line having only one outward edge and coming after a non-response, and is otherwise equal in structure to a regular dialogue line. This is also the secret sauce that makes multiplayer dialogue possible. 
+
+This kind of refactor is out of budget for this project, but it would make my
+cards more than possible. Maybe I can achieve a similar effect for the
+conversations that need it?
+
+All I really need for this game is to attach card data to dialogue responses.
+Here is an example conversation of the tool cabinet.
+
+```dialogue
+~ start
+Tool Cabinet: A cabinet with jumper cables, a repair kit, and drained car battery.
+ #Encode sell card into a response to read it out later.
+ - Take jumper cables.
+	$> shop?.sell("ToolCabinet", "Yeti", "JumperCables", 0)
+	Tool Cabinet: You take the jumper cables.
+ - Take repair kit.
+	$> shop?.sell("ToolCabinet", "Yeti", "RepairKit", 0)
+	Tool Cabinet: You take the jumper cables.
+ - Take drained car battery.
+	$> shop?.sell("ToolCabinet", "Yeti", "CarBatteryDrained", 0)
+	Tool Cabinet: You take the jumper cables.
+~ END
+```
+
+Ideally, the responses (written ` - ...`) automatically understand to show a
+card of the item being sold, and not to display if the item is not available.
+
+In gdscript, a response `r` under a dialogue resource `dialogue_resource` can
+be queried like so: `(await dialogue_resource.get_next_dialogue_line(r.next_id))`.
+This triggers the mutations under that response.
+
+`$> shop?.sell("ToolCabinet", "Yeti", "CarBatteryDrained", 0)` is a mutation.
+Triggering it with a valid `shop` object added to the "extra game states" of
+the dialogue parser will call the "sell" method.
+
+If I then, elsewhere, give the shop a "mode", which can be either DRY or
+NORMAL, and make the methods on the shop object change their behavior depending
+on the mode. If DRY, the sell method will emit a signal when it is done
+containing data about how the sell would go if it were in NORMAL mode. If
+NORMAL, the sell will actually go through.
+
+Then, when loading responses, I set the shop's mode, and all mode users, to
+DRY mode, and set their mode back to NORMAL mode once all responses have been
+checked.
+
+The total effect is I am "moving" the mutations from the dialogue lines below
+each response into each response, testing them for card data, and then putting
+them back.
+
+This way, mutators can also remember the context that caused them, allowing me
+to detect later if there are duplicate mutations where I don't want them.
+
+This is a hack fix. I would at least need to modify the DialogueManager plugin
+to work like I described earlier, if not replace it completely, to accomodate
+larger projects. But what it does do is it makes it a lot easier to write
+dialogue, which if I recall correctly is the goal for today.
+
+## Creative Process
+After this, I'm running into artistic limitations. After a few hours of work,
+I'm not happy with my writing output in terms of quality. I remember specifically
+having a strong idea of how a conversation tree with the radio in the basemenet
+is supposed to go. 
+
+I was driving home from tutoring when I had the idea. Yeti calls into a radio
+show and the host tells him that nobody is stopping him from leaving his house,
+which makes up the central "conflict" of the game. When I was in the car, I
+was in total flow state. I was speaking the conversation to myself while driving,
+and could just tell what line came next. 
+
+Writing it now, I can't do that. I guess I forgot at some point about the exact
+details of that experience.
+
+I can't write while driving, but that's when most of my thoughts flow. Later
+today, I have a decently long drive for a doctor's appointment, so I can exercise
+catching the thoughts and see how that goes.
+
+It's not like these primordial artistic impulses are perfect, either. I have
+had the privelege of writing, composing, drawing, and modeling before in a
+sense of flow, but that doesn't necessarily make the output good or good at
+communicating an intentional message.
+
+While I spend a lot of time trying to escape my "analytic" frame of mind:
+diagnost a problem, fix it, find a new problem, that's also needed to edit and
+refine. 
+
+## Results
+I am happy with my draft for the radio conversation, which was giving me trouble
+earlier:
+
+```dialogue
+~ start
+Radio: Static whizzes in and out around snippets of music. => _0_static
+
+~ _0_static
+Radio: ...
+ - (Keep listening) [if story?.radio_static < 5]
+	$> story?.update("radio_static", story?.radio_static + 1)
+	Radio: ... => _0_static
+ - (Keep listening) [if story?.radio_static >= 5]
+	Radio: Something intelligible unfolds on top of the static. => _1_show
+ - (Leave) => END
+
+~ _1_show
+DJ Jan: "Woah woah woah! What time is it? Where's the traffic? What's the weather? 
+	If you came here for any of the above, go away! Cuz I'm interested in one thing and one thing only. 
+	You! Call in for a chance for some cheap crap you could have gotten at the corner store.
+	We have quizzes against other callers. Hot takes of the day. Every week every Monday. 8:30 to 9 PM."
+DJ Jan: "Be warned! Be warned! I have dominion over the playlist too.
+	If nobody has anything to say, I'm going to get loud! Let's see who's on the line..."
+ - (Call in) => _2_call
+ - (Don't call in) => _2_nocall
+
+~ _2_call
+DJ Jan: "What's this? The phone's ringing? That never happens- I mean, anyway, let's see who it is!"
+ - "Uh, hi. My name is Yeti." => _3_mynameis
+
+~ _2_nocall
+
+~ _3_mynameis
+DJ Jan: "Oh hey Yeti. Welcome back. What's up?"
+Tutorial: Text in quotes is spoken out loud. Text not in quotes is internal to you. => _4_mynameis
+
+~ _4_mynameis
+DJ Jan: "Alright, big guy, what's the updates. What's the musings. What are your thoughts on policy 234687-C?"
+ - I know him?
+	Radio: As far as you know, you are the only person who has ever called in. You have never met DJ Jan. But DJ Jan knows you.
+	 - What does he know about me?
+		Radio: Over the course of many short calls, he knows a lot. The DJ Jan Half Hour has been running for two months, and will be shut down soon due to low interest. => _4_mynameis
+	 - I understand. => _4_mynameis
+ - "I'm studying math."
+	DJ Jan: "Still? Does that make you any money? Seriously, does that make you any money? I'd like to know."
+	 - "No."
+		DJ Jan: "You should try that job search again, man. I would never complain about the big leagues of radio hosting, but I look at listings myself every once in a while." => _4_mynameis
+ - "I'm cleaning up my home." => _5_cleaning
+ - "I feel trapped." => _5_trapped
+
+~ _5_cleaning
+# come back after filling out the other repair tasks
+DJ Jan: "If my name isn't DJ January Joe-" a sound effect completes the title, "-[i]This[/i] is some big news. How is that going?"
+ - "I fixed my cabinet." [if story?.cabinet_fixed /] => _6_cabinet
+ - "I organized the charcoal." [if world and !world.has("Charcoal") /] => _6_charcoal_fixed
+ - "I took out the trash." [if world and !world.has("Trash")] => _6_trash_fixed
+ - "I fixed the leak." [if story?.leak_fixed /] => _6_leak_fixed
+ - "Not well.. This place is still a mess." => _6_nothing_fixed
+
+~ _5_trapped
+DJ Jan: "In what regard? Regardless of the blizzard. You could probably just walk through that. And don't you have that 4 wheel drive ride?"
+ - "I need to do more math." => _6_trapped
+ - "I can't hold a job." => _6_trapped
+ - "I feel like I can't leave my cave." => _6_trapped
+
+~ _6_trapped
+DJ Jan: "Trapped. Trapped! He say. Must be pretty isolating on the tippy top of that cold cold mountain."
+DJ Jan: "When I was fresh out of college, I lived in my uncle's garage. Now some of you may be listening wondering: DJ, this sounds sweet! No! My rent was sky high! I didn't have official papers for the lease either, I didn't know what to do."
+DJ Jan: "So I stopped paying. And I found a new place. And I left. It was hard, I had to stay at a friend's place until they weren't so friendly. Then it happened again."
+DJ Jan: "But as much as I felt cornered, I new the world would be my oyster if I kept fighting. Each new year, I prayed and resolved to solve all problems. I would never say I was trapped. Never admit defeat, not once."
+Radio: He continues to ramble aimlessly. The last time you called, DJ January Joe was almost brought to the point of tears, basically by just talking to himself about his failing show. He's putting on a strong face. For you. A kind of act which he calls:
+DJ Jan: "...Commendable. Yeti. Brother. Nobody is stopping you. You can come back whenever you want."
+ - Hang up. => END
+ - I don't want to hang up.
+	Radio: You hang up. => END
+
+~ _6_cabinet
+DJ Jan: "A broken cabinet? I didn't even know about that. Good work though." => _4_mynameis
+
+~ _6_charcoal_fixed
+DJ Jan: "Charcoal? For drawing? I would hate to shake hands with [i]this[/i] guy."
+Radio: DJ Jan takes an awkward pause to look for a sound effect before giving up.
+DJ Jan: "But uh, that's nice, I guess." => _4_mynameis
+
+~ _6_trash_fixed
+DJ Jan: "People with trash bags in their house have got to fix themselves. No other way around it. Downright commendable, good friend. Now remember not to let it happen again." => _4_mynameis
+
+~ _6_leak_fixed
+DJ Jan: "A leak in the cieling? I didn't even know about that. Good work though." => _4_mynameis
+
+~ _6_nothing_fixed
+DJ Jan: "Cleaning is tough sometimes. Doesn't have to happen all in one day, you know?" => _4_mynameis
+
+=> END
+```
+
+The conversation filters the player towards Yeti's internal crisis about feeling
+"trapped" in his cave. Note that this is the only way the conversation can `END`
+after a call has been initiated.
+
+It did take a long time to write, though. I stayed up too late again. I'm still treating it too much like
+programming, and that's slowing me down a lot, not to mention impeding the flow part of the creative process. Maybe this is because, aesthetically and ergonomically, the act
+of writing a dialogue tree in DialogueManager's format is very similar to
+writing code. That's definitely something to take into considering if I'm planning
+on attacking custom systems again sometime in the future.
+
+Particularly, the problem of creating and copying labels, the `~ ...` lines which
+mark points of interest in the conversation. My writing style necessarily employs
+many of these labels, and the slow process of copying them around and mental
+bandwidth of thinking about them makes things difficult. My naming scheme of
+putting a number at the beginning of each label helps. The number indicates the
+"depth" of each label: dialogue at depth 1 points to dialogue at depth 2. So at any given point I only have to worry about labels from one depth level. This helps avoid naming conflicts and reduces the
+amount I have to keep in my memory to write. Even then, and even with DialogueManager's
+decent autocomplete functionalities, I find myself manually scrolling to
+rememeber what certain labels are often, and copying labels from place to place.
+Maybe these are just bad habits of the hands, but I feel like this format
+could be simplified and improved.
+
+There is still a lot of dialogue that needs to be written:
+ - The interactions for throwing trash in the dumpster
+ - The interactions for repairing the leak in the ceiling with sealant.
+ - The puzzles!
+
+I'd say I wrote about a 3rd of the game's dialogue over 4 hours of work.
+
+Additionally, approaching things writing-first means that all my tasks describing
+the implementation of a specific interaction in the game from earlier, such as "Tool cabinet has uncharged
+battery which can be charged by the exercise bike," now split into separate
+tasks for writing, modeling, and wiring things up in the editor. Suddenly, my
+already heavy, but possibly manageable, 15 task list, looks more like 40 to 60
+individual jobs, each of which could take hours.
+
+This is starting to remind me too much of my earlier game development projects:
+Make a todo list, accidentally unroll an "infinite problem" from one of the todo
+list items, lose 2 years of my life. It seems ridiculous from the above numbers,
+but who knows what technical issues are hiding in the unfinished integrations
+with the dialogue and inventory and all that. I don't want that to happen.
+
+And all this for fairly humble results. The gameplay is nothing to write home
+about. They're all basically dialogue tree navigation and item puzzles, with a
+de-emphasis on the puzzles. Could I achieve more with less? Is it time to roll
+out the agent swarm?
+
+I'm too tired to think critically about this tonight. Hopefully I come up with
+a plan tomorrow.
