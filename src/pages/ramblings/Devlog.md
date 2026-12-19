@@ -2273,3 +2273,313 @@ out the agent swarm?
 
 I'm too tired to think critically about this tonight. Hopefully I come up with
 a plan tomorrow.
+
+# Puzzles
+My plan so far is to finish the dialogue, then fit the remaining systems to the
+needs of that. I've been hard-coding the math puzzles as dialogue trees. It's
+going ok.
+
+```dialogue
+~ start
+Drawings on the Cave Wall: s0
+ - Apply Successor
+
+$> math?.reward("Yeti", ["Successor Nonzero"])
+Drawings on the Cave Wall: 1
+=> END
+```
+
+The idea is that player will have "cards". For math problems, the regular
+"list" of responses is hidden. They can play cards in exchange for "inspiration"
+points. If the card corresponds to a valid response, that response will be chosen.
+
+Inspiration will be recovered over time. There are other dialogue trees which
+progress time artificially, but time will also progress on its own. Completing
+a problem replenishes inspiration and unlocks new cards.
+
+This is a little different than my original design. For one, it's a lot more
+punishing. The stakes are much higher because you can simply play wrong cards,
+and it costs as much as playing a correct card. It's also easier to add organic
+elements via the card management since the proof system is a little...
+
+```
+~ start
+Drawings on the Cave Wall: 6 + 3
+ - Induction (Successor substitution) => _1_5_0
+ - Successor Substitution
+
+#~ _stage_successors_additions
+~ _1_1_0
+Drawings on the Cave Wall: s5 + s2
+ - Induction (Successor substitution) => _1_6_0
+ - Successor Substitution 
+ - Addition (Branch 1) => _1_1_1
+
+~ _1_2_0
+Drawings on the Cave Wall: ss4 + ss1
+ - Induction (Successor substitution) => _1_6_0
+ - Successor Substitution 
+ - Addition (Branch 1) => _1_2_1
+ - Induction (Addition (Branch 1)) => _1_2_2
+
+~ _1_3_0
+Drawings on the Cave Wall: sss3 + sss0
+ - Induction (Successor substitution) => _1_6_0
+ - Successor Substitution 
+ - Addition (Branch 1) => _1_3_1
+ - Induction (Addition (Branch 1)) => _1_3_3
+
+~ _1_4_0
+Drawings on the Cave Wall: ssss2 + sss0
+ - Induction (Successor substitution) => _1_6_0
+ - Successor Substitution 
+ - Addition (Branch 1) => _1_4_1
+ - Induction (Addition (Branch 1)) => _1_4_3
+
+~ _1_5_0
+Drawings on the Cave Wall: sssss1 + sss0
+ - Successor Substitution 
+ - Addition (Branch 1) => _1_5_1
+ - Induction (Addition (Branch 1)) => _1_5_3
+
+~ _1_6_0
+Drawings on the Cave Wall: ssssss0 + sss0
+ - Addition (Branch 1) => _1_6_1
+ - Induction (Addition (Branch 1)) => _1_6_3
+
+~ _1_1_1
+Drawings on the Cave Wall: s(s5 + 2)
+ - Induction (Successor substitution) => _1_6_1
+ - Successor Substitution 
+
+~ _1_2_1
+Drawings on the Cave Wall: s(ss4 + s1)
+ - Induction (Successor substitution) => _1_6_1
+ - Successor Substitution 
+ - Addition (Branch 1) => _1_2_2
+
+~ _1_3_1
+Drawings on the Cave Wall: s(sss3 + ss0)
+ - Induction (Successor substitution) => _1_6_1
+ - Successor Substitution 
+ - Addition (Branch 1) => _1_3_2
+ - Induction (Addition (Branch 1)) => _1_3_3
+
+~ _1_4_1
+Drawings on the Cave Wall: s(ssss2 + ss0)
+ - Induction (Successor substitution) => _1_6_1
+ - Successor Substitution 
+ - Addition (Branch 1) => _1_4_2
+ - Induction (Addition (Branch 1)) => _1_4_3
+
+~ _1_5_1
+Drawings on the Cave Wall: s(sssss1 + ss0)
+ - Successor Substitution 
+ - Addition (Branch 1) => _1_5_2
+ - Induction (Addition (Branch 1)) => _1_5_3
+
+~ _1_6_1
+Drawings on the Cave Wall: s(ssssss0 + ss0)
+ - Addition (Branch 1) => _1_6_2
+ - Induction (Addition (Branch 1)) => _1_6_3
+
+~ _1_2_2
+Drawings on the Cave Wall: ss(ss4 + 1)
+ - Induction (Successor substitution) => _1_6_2
+ - Successor Substitution 
+
+~ _1_3_2
+Drawings on the Cave Wall: ss(sss3 + s0)
+ - Induction (Successor substitution) => _1_6_2
+ - Successor Substitution 
+ - Addition (Branch 1) => _1_3_3
+
+~ _1_4_2
+Drawings on the Cave Wall: ss(ssss2 + s0)
+ - Induction (Successor substitution) => _1_6_2
+ - Successor Substitution 
+ - Addition (Branch 1) => _1_4_3
+
+~ _1_5_2
+Drawings on the Cave Wall: ss(ssss1 + s0)
+ - Successor Substitution 
+ - Addition (Branch 1) => _1_5_3
+
+~ _1_6_2
+Drawings on the Cave Wall: ss(ssssss0 + s0)
+ - Addition (Branch 1) => _1_6_3
+
+~ _1_3_3
+Drawings on the Cave Wall: sss(sss3 + 0)
+ - Induction (Successor substitution) => _1_6_3
+ - Successor Substitution 
+ - Addition (Branch 2)
+
+~ _1_4_3
+Drawings on the Cave Wall: sss(ssss2 + 0)
+ - Induction (Successor substitution) => _1_6_3
+ - Successor Substitution 
+ - Addition (Branch 2) => _2_2
+
+~ _1_5_3
+Drawings on the Cave Wall: sss(ssss1 + 0)
+ - Successor Substitution 
+ - Addition (Branch 2) => _2_1
+
+~ _1_6_3
+Drawings on the Cave Wall: sss(ssssss0 + 0)
+ - Addition (Branch 2) => _2_0
+
+# _stage_number
+~ _2_0
+Drawings on the Cave Wall: sssssssss0
+ - Apply Successor
+ - Induction (Apply Successor) => _2_9
+
+~ _2_1
+Drawings on the Cave Wall: ssssssss1
+ - Apply Successor
+ - Induction (Apply Successor) => _2_9
+
+~ _2_2
+Drawings on the Cave Wall: sssssss2
+ - Apply Successor
+ - Induction (Apply Successor) => _2_9
+
+~ _2_3
+Drawings on the Cave Wall: ssssss3
+ - Apply Successor
+ - Induction (Apply Successor) => _2_9
+
+~ _2_4
+Drawings on the Cave Wall: sssss4
+ - Apply Successor
+ - Induction (Apply Successor) => _2_9
+
+~ _2_5
+Drawings on the Cave Wall: ssss5
+ - Apply Successor
+ - Induction (Apply Successor) => _2_9
+
+~ _2_6
+Drawings on the Cave Wall: sss6
+ - Apply Successor
+ - Induction (Apply Successor) => _2_9
+
+~ _2_7
+Drawings on the Cave Wall: ss7
+ - Apply Successor
+ - Induction (Apply Successor) => _2_9
+
+~ _2_8
+Drawings on the Cave Wall: s8
+ - Apply Successor
+
+~ _2_9
+$> math?.reward("Yeti", [], 2)
+Drawings on the Cave Wall: 9
+
+=> END
+```
+
+...static. Above is a fully hard-coded puzzle for "6 + 3". It took about 30
+minutes to type out. As things are looking now, this might not even be the
+deepest problem in the game. I'm currently, tediously, typing out "x + 2 = 5",
+which is similar in structure to 6 + 3, but uses the additional "Balance" card.
+
+One big weakness of this system is, because it isn't dynamic, I can't really
+have the game explain, on the spot, why a card cannot be applied. The cards and
+their acceptable use cases just have to be explained very well. I could smooth
+this over by having Yeti chime in with something like "This doesn't feel right"
+for both incorrect and arbitrarily excluded cards, I could also include an
+explanation that sometimes Yeti doesn't want to use a card for "no good reason,"
+but these are still hacks.
+
+Another weakness is that this approach is not, and likely will never be, exhaustive.
+For example, I made a compromise that I would not allow the player to apply
+techniques that go backwards. In "6 + 3":
+
+```dialogue
+~ _2_2
+Drawings on the Cave Wall: sssssss2
+ - Apply Successor
+ - Induction (Apply Successor) => _2_9
+
+# Technically, the player should be able to apply "Substitute Successor" here
+to get sssssss2, but that's literally the previous step, so it's not included.
+~ _2_3
+Drawings on the Cave Wall: ssssss3
+ - Apply Successor
+ - Induction (Apply Successor) => _2_9
+```
+
+The horror of "x + 2 = 5" is truly too great, even for such an incredibly
+rambly page as this.  
+
+I ended up with fewer puzzles than intended, but that caps off the dialogue
+writing, and there's about as much puzzle content as dialogue content in the
+game, so it does feel balanced this way. The main reason for this is that,
+in this manual system, introducing a new card requires revising all the previous
+puzzles and making them more complicated, and sometimes orders of magnitude
+longer in dialogue manager script. For example, I really want to reward the
+player with a "Mastery: Addition" card that instantly solves addition problems
+on numbers. That "on numbers" part is *load bearing*. If I allowed anything else,
+I'd have to add hundreds of opportunities to use mastery throughout the existing
+puzzles. Since it only works on numbers, I only need to add it generally to the
+beginning of addition problems.
+
+## Regathering requirements
+Now that all the dialogue is done, I can make a new todo based on the assets
+referenced by the dialogue and math puzzles.
+ - Bucket Leak Animation
+ - Rubber Sealant
+ - Car
+ - Car Hood Open Animation and sfx
+ - Car Hood Close Animation and sfx
+ - Car Door Open Animation and sfx
+ - Car Door Close Animation and sfx
+ - Car Engine on sfx
+ - Car Engine off sfx
+ - Car Game Over Animation and sfx
+ - Game Over music
+ - Car Battery
+ - Jumper Cables
+ - Story system
+ - World system
+ - Inventory system
+ - Dumpster
+ - Dumpster Side Door Open Animation
+ - Dumpster Side Door Close Animation
+ - Dumpster Side Door Break Animation
+ - North forest area
+ - North forest music
+ - North forest footstep sfx
+ - North forest wind
+ - Exercise Bike
+ - Exercise Bike Charge Animation
+ - Kitchen
+ - Repair Kit
+ - Kitchen Repair Cabinet Animation
+ - Radio
+ - Radio static sfx
+ - Radio dj sfx
+ - Card UI
+ - Reward UI
+ - Inspiration/time system
+ - Specialized math dialogue
+ - Math dialogue assigned to objects in the world
+ - Card playing mapped to math dialogue responses
+ - Back button for math problems
+ - Premature exit when no cards can be played
+ - Dialogue that doesn't match any cards appears as normal responses
+ - Unimplemented areas cause popup on door
+
+That's a little heaftier. I have the whole day tomorrow to work on this. I think
+it would be smart to leave the math systems for later, since the game is 
+technically playable without them.
+
+Let's see if I can get a very rough draft of the North Forest, with a well 
+implemented car conversation. That requires the ability to give the player items,
+as well as manipulate the story state, which could be done artificially through
+the dev console without having to implement the exercise bike and tool cabinet
+as well.
