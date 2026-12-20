@@ -1968,6 +1968,8 @@ My solution was to go to sleep. I didn't intend to put hours into the project
 on that day, I just wanted to deal with the web performance. Maybe the problem
 would fix itself?
 
+> The "good" news is that the bug I predicted earlier about doors not working in exported games was correct! In the browser, Yeti is truly stuck in his cave forever. But because I predicted the bug and its cause correctly, I was able to fix that relatively quickly.
+
 # Patience Rewarded
 The next day now, the problem partially fixed itself. I can launch the project
 in recovery mode. That means the crash is caused by one of 4 things:
@@ -2513,12 +2515,11 @@ Drawings on the Cave Wall: ssssss3
  - Induction (Apply Successor) => _2_9
 ```
 
-The horror of "x + 2 = 5" is truly too great, even for such an incredibly
-rambly page as this.  
+The raw magesty of "x + 2 = 5" is truly too great (over 400 lines of wrought branches), so I will not include it here.
 
 I ended up with fewer puzzles than intended, but that caps off the dialogue
 writing, and there's about as much puzzle content as dialogue content in the
-game, so it does feel balanced this way. The main reason for this is that,
+game, so it does feel balanced this way. The main reason for narrowing the puzzles is that,
 in this manual system, introducing a new card requires revising all the previous
 puzzles and making them more complicated, and sometimes orders of magnitude
 longer in dialogue manager script. For example, I really want to reward the
@@ -2527,6 +2528,12 @@ on numbers. That "on numbers" part is *load bearing*. If I allowed anything else
 I'd have to add hundreds of opportunities to use mastery throughout the existing
 puzzles. Since it only works on numbers, I only need to add it generally to the
 beginning of addition problems.
+
+The primary strength of this approach is that it avoids the need for dialogue
+cards, which means I don't have to setup any custom execution context around
+the dialogue system like I proposed earlier, this will greatly reduce the 
+complexity of the codebase in the long run. The math system will own its cards,
+and there will be no general "card preview" idea in the dialogue system.
 
 ## Regathering requirements
 Now that all the dialogue is done, I can make a new todo based on the assets
@@ -2574,7 +2581,7 @@ referenced by the dialogue and math puzzles.
  - Dialogue that doesn't match any cards appears as normal responses
  - Unimplemented areas cause popup on door
 
-That's a little heaftier. I have the whole day tomorrow to work on this. I think
+Even with more moderate technical requirements, this full list is a little heaftier than the last one. I have the whole day tomorrow to work on this. I think
 it would be smart to leave the math systems for later, since the game is 
 technically playable without them.
 
@@ -2583,3 +2590,295 @@ implemented car conversation. That requires the ability to give the player items
 as well as manipulate the story state, which could be done artificially through
 the dev console without having to implement the exercise bike and tool cabinet
 as well.
+
+# Reactive Dialogue
+Currently, dialogue exists in the game, but it doesn't interact with the
+game in a meaningful way. My goal today is to implement the car conversation,
+a late game encounter where the player has to provide a charged car battery
+and jumper cables to power on their car and leave, beating the game.
+
+Setting up the "NorthForest" area took a surprisingly long amount of time. For
+all the work I put into automation for setting up levels, doing it right is still
+tedious. Particularly, since dialogue is going to trigger animations, managing
+the animation actions and making sure they were preserved between Blender and
+Godot was difficult. Mostly, my custom systems added unnecessary complexity and
+confusion to this process. For future projects, I will consider level editing to
+be a first-class feature, and go hunting for out of the box solutions before
+trying my own.
+
+![North Forest Demo Screenshot](media/NorthForestAlpha.png)
+
+> I really hope I have time for some weather effects later, because for the time being I am very unhappy with this.
+
+The idea with my "world" system from earlier is that it would query a group of
+AnimationTree nodes. AnimationTrees are nodes that control animations in Godot.
+The world system would trigger animations based on events emitted from dialogue.
+However, my assumptions about how this would look were wrong, and I did have to
+make some changes. First, I assumed that, by nature of the animations being
+event driven, they would all be "one shot" animations. 
+
+AnimationTrees have a variety of modes for how they control animations. The one
+I am most familiar with is AnimationNodeBlendTree. AnimationNodeBlendTrees have
+within them multiple options for how to produce animations, but I mostly use
+"one shot" and "transition" nodes. I wrote out all my dialogue in a way that
+sort of assumed I would be using mostly one shot nodes, but I ended up using mostly transition
+nodes, and had to change the dialogue as a result.
+
+```dialogue
+# used to say "world?.start_sequence(...), referring to a one shot node"
+$> world?.set_transition("Dumpster", "BodyState", "Close")
+```
+
+The story is relatively simple. In Godot, you can override the "main getter" of
+an object or "main setter" by overriding the `_get` and `_set` methods of the 
+base Object class. I've used this trick before to make "tolerant" story
+state systems. Such that if the dialogue system asks for a variable that hasn't
+been defined yet, the custom getter will simply define that variable as zero,
+then return zero.
+
+```gdscript
+func _get(key:StringName) -> Variant:
+	if key in state:
+		return state[key]
+	else:
+		state[key] = 0
+		return 0
+```
+
+Minus serialization, that's basically the entire script. It looks janky, but
+it's tried and tested from previous projects. 0 will evaluate to false if used
+in an if statement.
+
+The third system the dialogue relies on is the inventory. For that, we're going
+shopping.
+
+## Inventory store
+First, I'm trying Swift Inventory by Blodyx.
+
+After only about 15 minutes of setup, I have a minimal inventory screen where
+I can click and drag items around. Nice!
+
+No matter how I approach an inventory system, I'll have to do the integration
+myself. That means making the systems that decide when the inventory is visible
+on screen, and when items are added to and removed from the inventory. I'll also
+of course have to do my own items.
+
+I immediately got pretty in the weeds about writing code to manage this already
+fairly well made inventory management system. I don't have a lot to say about it
+because it's already covered all of its bases for my case. Then again, I'm not
+pushing the inventory system to its limits like I am with DialogueManager. Even
+then, it's tough to catch sometimes when I've spent too much time experimenting
+with something. For example, for this project I wrote a supremely unnecessary
+"remove item" function with the goal of preserving contiguity in this inventory
+system specially designed to allow for discontiguity. After writing that out,
+I got rid of it.
+
+After writing some (simplified) script to connect the inventory addon to the rest of
+the game, all the pieces are in place to test the dialogue I wrote this week.
+And it's only.. 4pm! I spent the morning setting up the new level, and the
+afternoon mostly procrastinating.
+
+Let's quickly set up stubs for the inventory system, functions that are 
+technically defined but don't do anything complicated, just to make sure
+they hook up correctly.
+
+## Error
+Each new system: the story, the world, and the inventory, are objects in a
+"d_system" group, which is collected by DialogueManagerManager, and passed to
+DialogueManager when dialogue begins.
+
+When a conversation asks for the "story" state, this error appears:
+
+`Invalid type in function '_resolve_thing_property' in base 'Node (dialogue_manager.gd)'. Cannot convert argument 1 from int to Object.`
+
+Somewhere along the line, the "story" object had become the integer 0.
+
+This comes from a misunderstanding on my part of how the "extra game states"
+feature of DialogueManager works. When DialogueManager encounters an alien
+variable, like "story", it will go through the extra game states provided to it
+and ask each one: "do you know who 'story' is?", and wait for a response.
+
+If they do, DialogueManager will use their response as the value of "story".
+
+What I did, was pass the story object as an extra game state, so DialogueManager
+asks story, "do you know who 'story' is?" and story responds: "0".
+
+When a conversation invokes `if story?.leak_fixed` or similar, DialogueManager
+crashes out, because it accuses me of asking for the "leak_fixed" property of 0,
+which has yet to be discovered. Cannot convert argument 1 from int to object.
+
+This error throws a wrench in my group-based scheme of getting objects, though.
+I was hoping that, by naming the story node "story", then passing it as an extra
+game state object, DialogueManager would be able to resolve it, but it could not.
+The easiest way to get around this is to replace my group-based reference in
+DialogueManagerManager with a direct reference to an "extra game states" object,
+which then has everything I need as named properties.
+
+After a few less interesting road bumps, all systems are connected to the dialogue.
+
+## Car
+The reason I'm so interested in the Car conversation is that it's complicated!
+
+It really tests that everything works together nicely. Because if there's a bug
+in my code, and that bug could happen at any point in the game, it would probably
+happen during the car conversation. The wiring for the AnimationTree, the flow
+of the conversation, and the item puzzle are all a little unintuitive and weird,
+so I'm basically hoping for things to go as wrong as possible.
+
+Behold, the next error is the first today to escape DialogueManager and be
+no-excuses, irrefutably, my fault:
+
+`Invalid type in function 'Node(DialogueWorldSystem)::set_transition_single (Callable)'. Cannot convert argument 1 from Object to String.`
+
+It comes from the world system, which isn't that complicated:
+
+```gdscript
+class_name DialogueWorldSystem extends Node
+
+@export var animation_tree_group := &"m_anim_tree"
+
+@export var time_system:InGameTimeSystem
+
+func set_transition(group_selector:String, transition_selector:String, state_selector:String) -> void:
+	select_animation_trees(group_selector, set_transition_single.bind(transition_selector, state_selector))
+
+func shot(group_selector:String, shot_selector:String) -> void:
+	select_animation_trees(group_selector, set_transition_single.bind(shot_selector, AnimationNodeOneShot.OneShotRequest.ONE_SHOT_REQUEST_FIRE))
+
+func abort(group_selector:String, shot_selector:String) -> void:
+	select_animation_trees(group_selector, set_transition_single.bind(shot_selector, AnimationNodeOneShot.OneShotRequest.ONE_SHOT_REQUEST_ABORT))
+
+func select_animation_trees(group_selector:String, callable:Callable) -> void:
+	for t in get_tree().get_nodes_in_group(animation_tree_group):
+		if !(t is AnimationTree):
+			continue
+		if group_selector in t.name:
+			callable.call(t)
+
+func set_transition_single(transition_selector:String, state_selector:String, anim_tree:AnimationTree) -> void:
+	if is_instance_valid(anim_tree):
+		anim_tree.set("parameters/%s/transition_request" % [transition_selector], state_selector)
+
+func set_shot_single(shot_selector:String, request:AnimationNodeOneShot.OneShotRequest, anim_tree:AnimationTree) -> void:
+	if is_instance_valid(anim_tree):
+		anim_tree.set("parameters/%s/request" % [shot_selector], request)
+
+func pass_time(time:int):
+	if time_system:
+		time_system.pass_time(time)
+	else:
+		push_error("No in game time available.")
+```
+
+Even in only 35 lines of code, I managed to over engineer the crap out of this
+bootleg animation controller. Godot has some fancy variable types in that like to walk around in a trenchcoat
+and act like a functional programming language. This is the "Callable" type, and it sucks. It's possibly the least type safe feature in all of gdscript, and that is saying a lot. If you're doing something with Callables, you better have a better reason than this.
+
+Callables are functions that are also objects. You can bind arguments to them to make new functions with.. fewer arguments. Bound arguments are passed.. after other arguments. So if you had a function`f(a, b, c)`, then made a callable `my_callable = f(a, b, c)`, then made a new callable with `my_callable.bind("x", "y")`, then called `my_callable.bind("x", "y").call("z")`, that would be equivalent (not really, but close enough) to calling `f("z", "x", "y")`.
+
+It's not that I don't know this. I even chanted the mnemonic "bound arguments are passed after other arguments" to myself while writing the world system, and I still got it wrong. In the above code, I write a function that takes two strings, and a node, as arguments, then bind two strings, and pass a node. This causes a *runtime error* because calling that bound callable is equivalent to calling the original function on a node, followed by two strings. 
+
+I wouldn't even say the design of callables is wrong for this. They're just in the wrong context. A language with stronger types and a good language server can tell you before runtime if you've made this mistake. I just didn't have a good enough reason to use callables in gdscript.
+
+The second mistake is another one in the dialogue tree. A holdover from when I
+wanted to do a custom execution context. Again, the idea of the custom execution
+context is that dialogue responses would "look ahead" one line and execute the
+code there with special DRY_RUN flags as to not disturb the game state, then
+use that to make informed decisions. This is unnecessary, so I'm cutting it.
+
+But, I wrote a lot of dialogue under the assumption that this is how the game
+would work. So a lot of places where I would have written explicit conditional
+checks instead have implicit checks, in the form of code that would report a
+failure using the dry run system.
+
+One example of this is the inventory.sell function. This function was going to
+report a failure if the sale could not proceed, and block that branch off from
+dialogue. Much like with the math puzzles, in absence of the system, I just have
+to hard-code these conditions. Compared to the math puzzles, this is much less
+tedious, and definitely easier than implementing the dry run system, so I don't mind.
+
+The next issue was again with the inventory. I tried to wire up a command to
+give the player items so I could bypass the car's item puzzle and test different
+edge cases. As of writing, giving the player an item actually deletes all of
+their items and prevents them from ever having items ever again, which is a
+little different from the desireable behavior.
+
+
+
+
+
+
+
+
+..
+
+Hm. It took a while to untangle, because I thought I was accounting for this,
+but there was some phenomena with the Swift Inventory system that I was
+misunderstanding. 
+
+The problem was the size of the inventory. I wanted the player's inventory to
+grow as they gain items. This way the UI grows with a nice scroll bar (matching
+the behavior of the dialogue UI) as the player unlocks more items. However,
+the way I grew the inventory was by adding an item, seeing if that worked, then
+adding slots if it didn't and adding the item again. I still don't understand
+how the error codes from the "try_add" function in Swift Inventory works, but it
+doesn't work how I thinks, because it doesn't work for this purpose. The solution
+was simply to check the number of slots manually instead of relying on the logic
+from that function. Here is the full working inventory system.
+
+After that, I decided to actually make all the assets for the items in the
+game, making 3d models for their appearances in the inventory, and making sure
+they all work. Sure enough, some of them didn't. Specifically, Coal and Trash,
+the two stackable items in the game, don't get added to the inventory correctly.
+
+Technically, this is not relevant to the Car. So I'll put a pin in it for later.
+The issues with the car are much more severe.
+
+The first was a mistake in how I built the animation tree. I put all the car's
+states under the same "transition" node. Transition nodes can only hold one 
+state at a time. One thing that makes the car conversation complicated is that
+the player can both have the door open and the hood open, or either closed, at
+the same time, and the animation state should respect that. One transition node
+can't handle this.
+
+The solution is to introduce an "add2" node. The add2 node adds the poses of
+2 animations together, in this case, 2 independent transition nodes, one for the
+door and one for the hood of the car.
+
+The second is another error with that stupid script with the callables. If I
+wasn't so focused on getting the grammar for esoteric language features right,
+I might have caught the animation thing more quickly. The typo is actually in
+the code I pasted into this article earlier. The "shot" and "abort" functions
+use the wrong callable as a base, the "transition_single" callable instead of
+the "shot_single" callable, leading to yet another argument type mismatch. The
+car conversation is complicated, so of course it uses both transitions and
+one shots for various reasons, causing an error.
+
+And with that, the car conversation is fully functional! And its only.. 7:30pm!
+I still want to add weather and sound to the NorthForest area, but that's
+definitely enough following along with the article for today.
+
+Things I want to do today:
+ - Make the inventory start off screen and "pop up" the first time it recieves
+ an item.
+ - Make the world system persist animation states through loading screens and
+ reapply them when the map changes.
+ - Find sounds for the NorthForest area.
+ - Find a better way to attach sounds to animations. This is something I eventually
+ want to do for multiple interactables in the game, and I'm still struggling with.
+
+## Stop Right There You Criminal Scum!
+Before I sat down to "lock in" and stay up until 12 or 2am mashing out features,
+I ate dinner, and stretched because my neck and back are sore from lifting heavy things at my actual job. I think that these
+tasks, while important for polish, are lower priority than getting the math
+card system working. Here are other things that are bothering me:
+ - Just generally the game needs more sounds and music.
+ - Yeti's hair!!
+ - Weather
+ - There's a weird bug with the inventory UI where sometimes items appear too
+ small.
+
+That doesn't mean I won't get to this "extra" stuff first. I'm kind of avoiding the inclement
+UI nightmare that I'm certain the math system is going to be. But doing anything else today
+would be ill advised. I've been working for 10 hours. I'm going to be on a bus tomorrow for 8 hours. The car
+works. It's easy to forget, but I rigged and animated that car just earlier today. And now it works fully in the game logic, too.  I think it's time to put this to bed.
