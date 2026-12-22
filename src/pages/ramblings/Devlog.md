@@ -2882,3 +2882,135 @@ That doesn't mean I won't get to this "extra" stuff first. I'm kind of avoiding 
 UI nightmare that I'm certain the math system is going to be. But doing anything else today
 would be ill advised. I've been working for 10 hours. I'm going to be on a bus tomorrow for 8 hours. The car
 works. It's easy to forget, but I rigged and animated that car just earlier today. And now it works fully in the game logic, too.  I think it's time to put this to bed.
+
+# Maintenance
+Everything needs maintenance. I woke up late today. My plan was to work for
+a few hours and make some of those small fixes I mentioned earlier.
+
+Unfortunately, I'm still here at 8pm. Half of the small things still not done.
+It turned out that pretty much all of my assumptions about how the inventory
+system worked were wrong, making it not as "nice" as it seemed at first, though
+I still recommend trying SwiftInventory. A lot of unnecessary complexity for my game in particular
+game from how opinioniated the addon is about item quantities, which are rarely
+relevant in my game. In one case, a poor interface for quantity caused what
+should have been a perfectly functional inventory resource to behave as if it
+was completely immutable and immortal. 
+
+I tried to fix Yeti's hair. I really do want it to have physics. The problem
+*might* be something to do with the fact that his model is scaled poorly, which
+is always something to look out for when making character assets. In Blender:
+Press Ctrl+A then click Apply All Transforms before doing any animation work. I
+locked myself out of this because I did animations that use bone positions on the
+scaled model. Scaling the model after this causes Yeti's joints to dislocate.
+
+Currently, the button that closes dialogue has gone kaput. 
+
+So, stepping back a bit, what happened at a larger scale? Are all of these issues
+unnatural or avoidable? In my life, no! All my projects are buggy, though in the moment, the bugs are because of preventable things that I feel like I could have dealt with by planning ahead. Maintenance is not the ideology of software
+engineering that I was taught in school. Though I had to understand a lot about maintaining software to survive later elective courses, we mostly focused on studying features under the belief that they could be made without bugs if they were made diligently and patiently. Was I not patient enough?
+
+After college, I got a job maintaining and repairing athletics fields at George
+Mason University. One week into this job: everything needs maintenance. Everything
+is treated as situations to endure more than problems to solve more permanently.
+And I really like working here! I disagree, frankly, with the idea. Problems should
+be analyzed in solved. But working outside and cleaning a drain understanding
+how quickly its going to get messy again really tempers that.
+
+I was adding features decently hastily to the project. Community addons with
+much better than average, but still questionable, documentation, and which I
+was not an expert in. Systems where I hadn't considered all the use cases those
+systems would find in the final project. The sum effect of these changes is
+just as bad as if random lines of code mutated behind my back. 
+
+If I worked much, much more slowly, I probably could have avoided this. If that
+was my explicit goal, I would do it like this:
+ - zero/low dependencies. No engine. No addons. No tools that have anything less
+ than a 600 page textbook written about them.
+ - strong ecs. No node hierarchy. ECS is the architecture I am most familiar with
+ and the world where I can most natively conceptualize features.
+ - agents. I know agents are famous for making buggy software, but in my experience that
+just happens when they get tasks that are too large. They really are pretty
+consistent for small tasks. As long as you break things up and keep a strong
+concept of your architecture in your head and on paper, they get good results.
+
+But my goal is to code, and to make an rpg system, because I want to learn how.
+I don't want it to take my whole life. I can't lock myself away for a decade to make it perfect. In fact, my friends are starting to ask
+me to help with other things, so I have to wrap this up fast to avoid
+multitasking. So I move quickly. And outside of certain extremes, everything
+needs maintenance.
+
+## Learning to Make an RPG
+Today I fixed a bug where Yeti can move with WASD, even while in dialogue, which
+I believe I mentioned before. 
+
+My initial idea was to move the "Controller" component outside of the Avatar
+scene. This is the component that turns inputs into motion, including WASD. 
+After promoting it to a "system" in the main scene, I could access it more easily
+from something like DialogueManagerManager and enable/disable it.
+
+However, there were two issues with this approach. The first is that DMM didn't
+have complete logic for deciding when Yeti was in or out of dialogue. It still
+doesn't. A true RPG, in this context, would be multiplayer, but I did at least
+upgrade the code to work in the singleplayer case.
+
+The second issue is that this approach smelled a little too familiar to the
+system that already existed for blocking into to the mouse panel when dialogue
+was active. When DMM starts dialogue, it disables the mouse panel that lets the
+user move with their mouse, and this mostly works properly. 
+
+I deleted this. Since the mouse panel has to interface with the controller
+component to move the avatar anyways, and we're going to disable the whole
+controller, the mouse panel doesn't need its own logic. 
+
+After that, I connected the DMM dialogue detection to the controller enabled
+state, and the feature was done. 
+
+What's interesting is that I was able to do this without going throught the
+possibly expensive process of moving the controller system out of the avatar
+scene. I wanted to do that, but I didn't have to, so I saved time by not doing
+it. I did the absolute minimum change to make the feature work as expected.
+
+When making such a complex system like an RPG, this style of work is important,
+and differs from my usual over-engineered approach to things. 
+
+## Reflection today
+I didn't get my weather system, but the player does pause when dialogue opens.
+
+The UI is generally a lot more solid after today. Also, a lot of the story that
+I wrote earlier is fully realized, with the exception of sounds, which I think
+I need a dedicated shift for. I've been relying heavily on Freesound for this
+project. I don't have the energy right now, but it really pays off to do a 
+minimal amount of mixing and mastering on those effects before adding them to
+the game. I've only really done this for the Cave area so far, and its jarring
+how much better than the other areas it sounds.
+
+Two days of work:
+
+Math system requirements:
+ - Special math dialogue that is separate from normal dialogue
+ - Deck of cards inventory that draws into player's hand.
+ - Drawing animation.
+ - Player can play a card, causing another card to be drawn, the played card's 
+ inspiration to be spend, and the card's """"effect""""- the hard coded dialogue
+ response, to be applied.
+ - Playing animation.
+ - If no response is available a bubble on Yeti's head states that the card had
+ no effect.
+ - Playing success and playing failed animations.
+ - Math object that allows dialogue to refresh inspiration and unlock cards at
+ scripted points. I chose this over automatically detecting when a puzzle was
+ finished because it lets me add a message in the dialogue tree explaining more
+ about the problem after its solved.
+ - In game time. One minute of real time is 5 minutes in game. 
+ - Inspiration recovers over time.
+ - Sfx for moving a card, completing a puzzle. 
+ - Yeti also has an animation for
+ completing a puzzle, and for an invalid card, which can be played on his avatar.
+
+Sfx/environmental day
+ - All sfx listed earlier
+ - Mastering pass. Balance levels across audio effects so that AudioStreamPlayers
+ can be normalized. Check EQ and reverb make sense for environment without dynamic effects.
+ - Find an addon to handle the weather stuff mostly for you.
+
+I'm going to tackle the math system first.
