@@ -3631,3 +3631,277 @@ Checklist for tomorrow:
  - Popups for card attributes
  - Refilling inspiration on puzzle completion
  - Refilling inspiration over time
+
+# Inspiration
+After resting, I was able to debug the issue with inspiration pretty quickly,
+but finding the source of the error did not help me.
+
+SwiftInventory has yet another weirdness to it where, when it checks if two
+items can stack, before referring to any predictable "stacking rule" system,
+the item being stacked and the stack destination must match their *propertly list*.
+
+Property list is an esoteric Godot feature that is not consistent enough for
+expectations like "Object x should have property list y for its whole lifetime".
+It mutates for basically no reason when you're not looking, and that's exactly
+the issue here.
+
+The bug was that I could remove inspiration, but not add inspiration. Removing
+relied on SwiftItemQuery, which only needs to match the name of the target item,
+while adding has this much more involved property list system.
+
+Something, somewhere, is adding a property to the incoming inspiration stack that
+the current inspiration stack doesn't have.
+
+I could, in theory, fix this. But that doesn't change that this is a draconian
+system for essentially storing an integer. It can be simplified, and while I'm
+resisting writing this sentence, I know it's the right thing to do. 
+
+```gdscript
+class_name MathCharacterState extends Resource
+
+@export var inspiration:int
+@export var max_inspiration:int
+@export var inventory:SwiftInventory
+```
+
+Now, I need to create a different version of DialogueInventorySystem to manage
+instead these MathCharacterStates in a largely similar fashion.
+
+This keeps the system working to my purposes while looking as similar to the old
+inventory system as possible.
+
+Here is the current overengineered mess driving the inventory system:
+
+```gdscript
+func get_inventory(character_selector:String) -> SwiftInventory:
+	if character_selector in inventory_by_character:
+		return inventory_by_character[character_selector]
+	
+	var result:SwiftLoot = dls.lookup_and_load(character_selector, loot_suffixes, loot_data, "SwiftLoot")
+	if result:
+		var new_inventory =  result.inventory.duplicate()
+		if auto_create:
+			inventory_by_character[character_selector] = new_inventory
+		get_tree().call_group(group, &"_i_request_assign_inventory", character_selector, new_inventory)
+		return new_inventory
+	
+	if auto_create:
+		var new_inventory := SwiftInventory.new()
+		inventory_by_character[character_selector] = new_inventory
+		get_tree().call_group(group, &"_i_request_assign_inventory", character_selector, new_inventory)
+		return new_inventory
+	return null
+```
+
+I'm going to extract this to a new script that can be shared between both the
+old inventory and the new math character state manager (DialogueMathSystem).
+
+This ended up being a fairly involved change, but the result is MathCharacterState
+is now used throughout the game and respected by the UI, and I have direct
+control over those counts without having to respect the inventory system.
+
+In future rpg systems, while an inventory is technically powerful enough to
+provide a service like counting the player's inspiration, health, etc. It's
+worth noting how a special system for each is advantageous here for the purposes
+of maintenance. When something goes wrong with one of these things, there is
+precisely one system that can be at fault, not some unintended quirk of one
+system bleeding into the other. While I would have liked if SwiftInventory just
+worked, that's a good lesson to take away from this in the future.
+
+## Actually Making the Cards Do Something
+It's time!!
+
+Earlier, I changed the Blender tags on the imported objects holding math conversations
+from "dialogue-1+1-..." to "math-1+1-...", this means the postimport script doesn't
+recognize these objects as part of the regular dialogue system. This is intentional,
+since the math system has a different behavior for how the player responds to 
+dialogue lines, I wanted it to be fully separate from dialogue.
+
+In fact, the double-DMM structure for driving the cards from earlier is also
+part of this plan, since a separate DMM for math means that math conversations
+can be loaded into their own DialogueManager bubble type UI, with separate
+rules from the regular dialogue.
+
+Step 1 is to make the postimport script actually do something with those "math-"
+objects.
+
+Here is the postimport code for detecting dialogue:
+```gdscript
+if tags.size() >= 2 and tags[0] == dialogue_func:
+	print("found dialogue ", s)
+	#print("adding ", dialogue_name_filter, " ", s, " with conversation ", conversation if conversation else "?")
+	_blender_name_to_meta(s, {"d_conversation": tags[1]}, dialogue_group, 16, ~1)
+```
+
+"tags" is the node's name, separated into a list by "-", so "math-1+1" becomes
+`["math", "1+1"]`. If I just copy the dialogue detector, and change some
+variables around, I get:
+
+```gdscript
+if tags.size() >= 2 and tags[0] == math_func:
+	print("found math ", s)
+	_blender_name_to_meta(s, {"f_conversation": tags[1]}, math_dialogue_group, 16, ~1)
+```
+
+The "f_conversation" metadata tag is what InteractableSystem is going to be looking for when it tries
+to load the conversation, so it's important that InteractableSystem recognizes this tag, too.
+
+```gdscript
+func _d_request_interaction(interactable:Node) -> void:
+	if !is_instance_valid(interactable):
+		push_error("Cannot start dialogue on nonexistent interactable")
+		return
+	
+	
+	if try_conversation(interactable): return
+	if try_math(interactable): return
+	if try_bubble(interactable): return
+	if try_door(interactable): return
+
+#generalized from try_conversation and try_door
+#assumes "to" with methods "<lookup>() -> Resources | null" and "<request>() -> void" where request(lookup(with.get_meta(meta))) performs an effect in the ideal case.
+func try_general(with:Node, to:Node, lookup:StringName, request:StringName, meta:StringName, with_group:StringName) -> bool:
+	if !with.has_meta(meta):
+		return false
+	
+	if !with.is_in_group(with_group):
+		return false
+	
+	var general_name := str(with.get_meta(meta))
+	var result = to.call(lookup, general_name)
+	
+	if result:
+		to.call(request, result, with)
+		return true
+	
+	return false
+
+func try_conversation(with:Node) -> bool: return try_general(with, dmm, &"lookup_conversation", &"request_conversation", &"d_conversation", &"d_dialogue")
+func try_math(with:Node) -> bool: return try_general(with, mdmm, &"lookup_conversation", &"request_conversation", &"f_conversation", &"f_dialogue")
+func try_bubble(with:Node) -> bool: return try_general(with, bubble_manager, &"lookup_bubble", &"request_bubble", &"d_conversation", &"d_bubble")
+func try_door(with:Node) -> bool: return try_general(with, door_manager, &"lookup_door", &"request_door", &"d_door", &"d_door")
+```
+
+"mdmm" is the math DMM. When try_math() detects metadata &"f_conversation" in the math_dialogue_group (&"f_dialogue"), it tells mdmm to open the conversation. The updated InteractableSystem is also a change I already made
+earlier.
+
+After reimporting the map, clicking on math objects in the world now opens
+the card game!
+
+![Working Card Game](media/yeticards.png)
+
+I should really take more pictures, but I only take pictures when I'm proud.
+
+Well, the cards still don't do anything. Next is to put up a UI for the math problems.
+
+The dialogue bubble for math problems will have up to 2 responses visible
+at any given time:
+ - Commit
+ - Leave
+
+I really wanted to have an undo button, too, but I'm running out of time.
+
+These buttons are currently already implemented in the card game UI. I just
+want them to render as dialogue responses instead. If I simply loaded the
+math conversation under a regular dialogue bubble, the responses would be
+the complete set of valid moves, which I don't want to reveal to the player,
+so I have to get rid of those too.
+
+First, we have to create the valid options in the first place.
+
+The math dialogue bubble passes its current dialogue line to the card UI,
+then the card UI combines that with the list of tactics the player wants to
+apply, and sends both to the math system.
+
+Now the math system can check the tactics against the dialogue line's responses
+to see if there's a match.
+
+```gdscript
+func _f_request_validate_turn(conversation:DialogueResource, character_selector:String, lane:Array[MathTactic], line:DialogueLine) -> void:
+	var result := MathStepValidation.new()
+	
+	#check the player has enough inspiration to play this hand
+	var inspiration := get_inspiration(character_selector)
+	for i in lane.size():
+		var t := lane[i]
+		result.inspiration_cost += t.cost
+		if result.inspiration_cost > inspiration:
+			result.lane_overflow_index = i
+			break
+	
+	
+	#proof verification system :)
+	if lane.is_empty():
+		result.compatible_tactic = ""
+	else:
+		for r in line.responses:
+			if r and r.text == lane[0].name:
+				result.compatible_tactic = lane[0].name
+				break
+	
+	if result.is_valid():
+		change_inspiration(character_selector, -result.inspiration_cost)
+		
+	
+	get_tree().call_group(card_ui_group, &"_f_notify_validation",conversation, character_selector, result)
+```
+
+Trusting that the dialogue tree is structured to mimic an exhaustive exploration
+of every possible proof of the problem within the player's tactics, simply
+asking the dialogue line for its responses suffices to verify the player's
+proof.
+
+The hard part was wiring all of this through the dialogue UI. I'm fairly 
+invested in the idea of the math puzzles kind of looking like normal dialogue
+trees. As you place cards into the active zone, what gets affected is the visible
+repsonses in the dialogue panel on the right. The answers, baked into the dialogue
+tree, are replaced by "Commit" and "Leave", or just "Leave" if there are no active
+cards. "Commit" attempts to validate your move against the hard-coded proof,
+and shows a bubble on Yeti's head if something goes wrong.
+
+This did create some confusion. Since the "real" dialogue responses are still
+relevant. They contain the valid steps, and one bug stopped me for 30 minutes
+which was downstream of confusing the real responses with the fake ones.
+
+After another half hour, math conversations are fully playable! The mechanic
+of waiting for your inspiration to come back forces you to engage with the
+rest of the game, too, which is cool.
+
+I have more time today, so I think the move is to just polish and test a ton,
+and make sure the core game is functional from start to finish before going
+on to do a sound pass tomorrow.
+
+Stuff I still want to do:
+ - Show card attributes on hover
+ - There's a bug with the inventory where the UI isn't showing up. Want to fix that.
+ - Test the game end to end
+
+## Polish
+After testing, here's what came up:
+ - There is no in-game way to get lumber, which is needed to repair the cabinet.
+ - Math conversations don't reset properly between instances
+ - There is no camera track for the finishing cutscene
+ - There is no main menu or settings menu for audio and controls
+
+I'm going to take a break to eat, then get to as many of these as I can. I'm
+not too concerned about the main menu and settings, though the other 3 are
+central to gameplay and might get difficult.
+
+I was able to get to the first 2. In that time I found a layering issue with
+the mouse and fixed that too. I also found an issue where the bucket leak
+animation doesn't stop after you fix the leak. But honestly..
+
+I'm super out of steam! It's 5pm. I missed an appointment because I was working
+on the game too obsessively. I can afford for tonight to not be another late
+night, so that's it for today.
+
+It's amazing how much of a leap in quality it was to just add the math system.
+I also tweaked the character movement to feel more steady. Altogether the game
+almost looks good. In between the main tasks I also sourced this really nice
+fire sprite for the inspiration menu, and made a particle effect for when
+inspiration appears and disappears. Some sound effects would really tie that
+together.
+
+![UI](media/yetiuifinal.png)
+
+Tomorrow is sound.
