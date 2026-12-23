@@ -3014,3 +3014,620 @@ Sfx/environmental day
  - Find an addon to handle the weather stuff mostly for you.
 
 I'm going to tackle the math system first.
+
+# Card Shopping
+First, we're again going shopping. There's a wealth of "card system" addons
+for Godot. First, I'm going to try [Card3d](https://store.godotengine.org/asset/drsteele91/card3d/) by Tyson Decker.
+
+I'll make a test scene in my project's math folder, and try to set up the UI
+I'm imagining.
+
+Card3d looks really promising. It has good structures and primitives. The challenge
+is that it is exclusively 3d. In 3d, I can't layout UI elements like I normally
+would in the rest of the game. My math tactic resources were made under the
+assumption that a common "layout" script could load them: rendering their text
+into the cards in 2d. I might be able to do this in 3d, but I'm not sure it will
+work with text wrapping and so on. The canonical example with this addon is
+Solitaire. In solitaire, card textures are hard coded and loaded from disk, then
+stretched across whatever the card shape is. Doing this would require taking all my
+math tactics, and manually making textures of them. Currently, the tactics are
+just files with text.
+
+This addon looks *really* solid, but I should see if there's a Control-based
+solution that fits my project before committing to it.
+
+Next on the chopping block is [Simple Cards](https://store.godotengine.org/asset/twdoor/simplecards/) by twodoor.
+
+This one I'm much less confident about. You can't create card stacks in the
+editor as far as I can tell, only through scripting. I'm not comfortable doing
+UI layouts through scripting, so I wasn't able to get off the ground with this
+one.
+
+Next is [Deckbuilder Kit](https://store.godotengine.org/asset/bennytheheal/deckbuilder-kit/) by BennyTheHeal
+
+After a bit of setup, it does work convincingly. I like that this addon is
+specifically modeled after slay the spire. I think players will recognize the
+similarities, even if it's just in how cards are manipulated and played.
+
+However, it's a bit overcomplicated. Like Simple Cards, this addon is clearly
+vibecoded. I know because I've vibecoded with Godot before. And it is a problem.
+
+Vibecoded addons are typically partially or fully incompatible with the editor,
+which is true for both of these. Agents know that they can't interface with the
+editor, and since they build under the assumption that only agents will be used
+to maintain their code, they never acknowledge the editor in their design.
+
+They're also pretty over engineered. Deckbuilder Kit has its own resource management system.
+Godot already has one of those? You can switch to a different one if it's a real
+problem for you. But for me, a custom resource manager, just for your deckbuilder addon is unnecessary added friction.
+
+Card3d also has an AI disclosure on its asset store page, but it sounds like
+it was built by hand for Godot 3, then modified for Godot 4 using AI. I'm not
+against the use of AI, I just think these other two addons used too much of it
+and did a poor job of that.
+
+If I'm working with Godot and agents in the future, I'll be sure to remain
+conscious of the editor. 
+
+While tedious, I think the right thing to do is to just shut up and make the card
+textures manually so they work with Card3d, still the most promising of the 3.
+
+## Losing myself again
+If I had to say one thing that plagued this project, more than anything, it's
+the temptation of automating tasks.
+
+Automating tasks is good when you have the resources to automate tasks. I have
+like, 3 days to finish this project. 
+
+But, making the textures by hand just *seemed* wrong. I mean, Godot can write
+images in the editor using tool scripts. I know this. 
+
+90 minutes later:
+
+```gdscript
+@tool
+extends Node
+
+@export var card_size:Vector2i = Vector2i(300, 400)
+@export_dir var source_dirs:Array[String]
+@export var extensions:Array[String]
+@export var mount:Container
+@export var subviewport_container:Container
+@export var subviewport:SubViewport
+@export var tactic_back:Control
+@export var attribute_back:Control
+@export_dir var save_dir:String
+
+@export var layout:PackedScene
+
+@export_tool_button("Go", "TextureButton") var go := (func ():
+	_go()
+)
+
+func _go():
+	for c in mount.get_children():
+		if c.name.begins_with("generated_"):
+			c.queue_free()
+		else:
+			c.set("custom_minimum_size", card_size)
+			c.set("custom_maximum_size", card_size)
+	
+	var mapping:Dictionary[Resource, Control]
+	for d in source_dirs:
+		var da := DirAccess.open(d)
+		for f in da.get_files():
+			for e in extensions:
+				if f.ends_with(e):
+					var r = ResourceLoader.load(d.path_join(f))
+					var i := layout.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+					i.r = r
+					i.setup()
+					i.custom_minimum_size = card_size
+					i.custom_maximum_size = card_size
+					mount.add_child(i)
+					i.owner = get_tree().edited_scene_root
+					i.name = "generated_" + f.split(".", true)[0]
+					mapping[r] = i
+	
+	var side_length := ceili(mount.get_child_count() / (sqrt(mount.get_child_count())))
+	var flow_card_size := card_size + Vector2i(4, 4)
+	subviewport_container.size = (flow_card_size) * side_length
+	
+	await get_tree().process_frame
+	
+	var img := subviewport.get_texture().get_image()
+	img.convert(Image.FORMAT_RGBA8)
+	
+	print("saving generated image")
+	var full_path := save_dir.path_join("card_atlas.png")
+	img.save_png(full_path)
+	
+	for r in mapping:
+		var t := (r as MathTactic)
+		var a := (r as MathTacticAttribute)
+		if t:
+			t.texture_back = _select_frame(full_path, tactic_back.get_index(), flow_card_size)
+			t.texture_front = _select_frame(full_path, mapping[r].get_index(), flow_card_size)
+			ResourceSaver.save(t, r.resource_path)
+		elif a:
+			a.texture_back = _select_frame(full_path, attribute_back.get_index(), flow_card_size)
+			a.texture_front = _select_frame(full_path, mapping[r].get_index(), flow_card_size)
+			ResourceSaver.save(a, r.resource_path)
+
+func _select_frame(atlas_path:String, i:int, flow_size:Vector2i) -> AtlasTexture:
+	var tex := AtlasTexture.new()
+	tex.atlas = load(atlas_path)
+	
+	var size := tex.atlas.get_size()
+	var grid_size := Vector2i(size / Vector2(flow_size))
+	var grid_pos := Vector2i(i % grid_size.x, floori(i / float(grid_size.x)))
+	
+	tex.region = Rect2(grid_pos * flow_size, flow_size)
+	
+	return tex
+```
+
+and:
+
+```gdscript
+@tool extends Control
+
+@export var r:Resource
+
+@export var cost:Label
+@export var cost_panel:Panel
+@export var mnemonic:Label
+@export var title:Label
+@export var description:Label
+@export var attributes:Container
+@export var type:Label
+
+#@export var subviewport:SubViewport
+#@export_dir var save_dir := "res://math/generated"
+
+func setup():
+	var attribute_label_properties := LabelSettings.new()
+	attribute_label_properties.font_size = 36
+	
+	if r is MathTactic:
+		type.text = "Tactic"
+		cost.text = str(r.cost)
+		mnemonic.text = r.mnemonic
+		title.text = r.name
+		description.text = MathTactic.populate_description(r)
+		for a in r.attributes:
+			var a_label := Label.new()
+			a_label.text = a.mnemonic
+			a_label.label_settings = attribute_label_properties
+			attributes.add_child(a_label)
+	
+	elif r is MathTacticAttribute:
+		type.text = "Attribute"
+		cost_panel.visible = false
+		mnemonic.text = r.mnemonic
+		title.text = r.name
+		description.text = r.description
+
+#func screenshot():
+	#await get_tree().process_frame
+	#var t := ""
+	#if tactic:
+		#t = tactic.name
+	#elif attribute:
+		#t = attribute.name
+	#if t.is_empty():
+		#push_error("Cannot produce screenshot from ", tactic, " or ", attribute)
+		#return
+	#
+	#
+	#var img := subviewport.get_texture().get_image()
+	#img.convert(Image.FORMAT_RGBA8)
+	#
+	#
+	#
+	#print("saving generated image")
+	#img.save_png(save_dir.path_join(t + ".png"))
+```
+
+The result of setting all these up is that I have 1 (1) button that automatically
+renders all the textures for all the cards in the game, and automatically
+associates those textures to all the card resources. Let's hope that doesn't cause any
+issues.
+
+![Card Atlas Generated Automatically](media/card_atlas.png)
+
+Now that I have textures, I can basically copy the Card3d solitaire example
+for generating cards using a quad mesh and said texture.
+
+Here is the example code for making a card in solitaire:
+
+```gdscript
+extends CardNode3D
+## A playing card for the demo: two pictures, back to back.
+
+const SUITS: PackedStringArray = ["clubs", "diamonds", "hearts", "spades"]
+const RANKS: PackedStringArray = ["A", "02", "03", "04", "05", "06", "07", "08", "09", "10", "J", "Q", "K"]
+
+var rank: int  # 1 is the ace, 13 the king
+var suit: int
+
+
+func _init(card_suit: int, card_rank: int) -> void:
+	suit = card_suit
+	rank = card_rank
+	name = "%s %s" % [SUITS[suit], RANKS[rank - 1]]
+	_add_side("card_%s_%s" % [SUITS[suit], RANKS[rank - 1]], 0.0)
+	_add_side("card_back", PI)
+
+
+func is_red() -> bool:
+	return suit == 1 or suit == 2
+
+
+func _add_side(picture: String, angle: float) -> void:
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = load("res://addons/card_3d/examples/cards/%s.svg" % picture)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	material.roughness = 0.9
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var mesh := QuadMesh.new()
+	mesh.size = size
+	mesh.material = material
+	var side := MeshInstance3D.new()
+	side.mesh = mesh
+	side.rotation.y = angle
+	side.position = side.basis.z * 0.002
+	add_child(side)
+```
+
+Instead of dynamically generating the suit and rank text, I already have all
+data about my math tactics pre-baked. I just have to load the data, and render
+the texture to the quad.
+
+## Remote Debugging
+It's taking me a while to get the cards to actually appear on screen. I'm using
+Godot's remote debugger, which lets me inspect the game while it's running, to
+see what's wrong.
+
+![Yeti Debugging](media/yetidebugging.png)
+
+This image shows me selecting one of the cards in the remote debugger. In the
+game window, the card is invisible. But when I inspect the card in the remote
+debugger, it's clear that the card both exists, and that it's meshes were
+generated properly, because when I select the mesh, an orange outline in the
+game window shows me its bounding box, and that bounding box has been sized
+correctly.
+
+I think the problem is inside my copy of the playing card example code, because
+when I just use the example playing cards, they render fine.
+
+The problem turned out to be backface culling. 3d surfaces have directions,
+to save time the computer doesn't draw the surface from behind. The assumption
+is that most shapes are solid, so no matter which angle you look at them, there
+is always a surface looking back at you. 
+
+I didn't understand the purpose of the "angle" argument in the example code, 
+so I removed it in my code, but it's fairly simple. One side of the card is
+rotated 180 degrees so the card has an appearance no matter which way you look
+at it from. The back can even be different from the front.
+
+After adding back the angle logic, the cards appear, but the textures render
+incorrectly.
+
+I don't think this is due to my automation script being bad, because I checked
+the output textures in the editor earlier and they looked fine.
+
+I added code to set the name of the card to match its tactic, and the name of
+its sides as "Front" and "Back". This let me see in the remote debugger which
+cards mapped to which tactics, so I could double check those textures.
+
+Indeed, the texture data is correct. Breakpoint debugging also confirms this,
+I manually checked the validity of the texture at every step of card creation.
+Everything looks good until the game actually tries to draw one of the cards
+I've made, then the remote debugger can no longer read the texture, and the
+texture appears corrupted in-game.
+
+After some research, I found this [thread](https://github.com/godotengine/godot-proposals/issues/1708)
+on the Godot feature proposals GitHub. SpatialMaterials, the type of materials
+used for 3d objects, do not support AtlasTextures, the specific kind of texture
+my automation script was using to store cards. Lovely.
+
+I guess that's technically a problem caused by the automation script. Anyway, the
+hack fix is to change the material's texture offsets to emulate the behavior
+of the "region" functionality of the atlas texture. Here is an example fix
+by a user called tavurth from that forum:
+
+```gdscript
+func make_atlas_materials(
+	mesh: Mesh,
+	uv_position: Vector2,
+	uv_scale: Vector2,
+) -> Mesh:
+	var to_set: StandardMaterial3D
+	var to_return := mesh.duplicate(true)
+
+	for idx in range(to_return.get_surface_count()):
+		to_set = to_return.surface_get_material(idx).duplicate(true)
+
+		to_set.albedo_texture = self.get_texture()
+		to_set.set_cull_mode(BaseMaterial3D.CullMode.CULL_DISABLED)
+		to_set.set_uv1_scale(Vector3(uv_scale.x, uv_scale.y, 1.0))
+		to_set.set_uv1_offset(Vector3(uv_position.x, uv_position.y, 0.0))
+		
+		to_return.surface_set_material(idx, to_set)
+
+	return to_return
+```
+
+That does seem to have solved it.
+
+Unfortunately, I'm spending the majority of the day *not* making my card system.
+Let's see if I can make some headway there.
+
+## Copy and Paste
+I was not making headway.
+
+I think it had something to do with Controls and input layering. The way I
+fixed it was really dumb.
+
+Instead of writing my game logic from scratch, I instead copied the Card3d
+"creature battle" example in its entirety, then modified it to match my needs.
+I am about halfway through this process, and it's working remarkably well. The
+greatest strength of this addon so far is its rich example set. SwiftInventory
+and DialogueManager have this, too, but they're relatively easy to set up, so
+I didn't need them. 
+
+It took another hour and a half, but I have a working demo in its own scene.
+The next struggle was connecting cards from my game into the UI, instead of
+example cards.
+
+## Your Task is to Make a Button
+Another weakness of playing with addons is that you get to deal with integrating
+them. My approach to implementing this game has been very group heavy, and this
+has slowed me down and led to confusion. While groups are very solid on paper,
+it's difficult to keep track of them in Godot.
+
+90 minutes ago, I wanted to put my cards which I worked so hard on into the
+Card3d UI. I tested that I could do this manually, but I wanted it to happen
+systematically, from the player's inventory. A second inventory. Of cards.
+
+So I extend the SwiftItemData class to make MathTacticSwiftItemData
+
+```gdscript
+@tool
+class_name MathTacticSwiftItemData extends SwiftItemData
+
+@export var tactic:MathTactic :
+	set(new_tactic):
+		if new_tactic == tactic:
+			return
+		
+		if new_tactic:
+			id = new_tactic.name
+			display_name = new_tactic.name
+			description = new_tactic.description
+			icon = new_tactic.texture_front
+			
+			tags = []
+			for a in new_tactic.attributes:
+				if a and a.name:
+					tags.append(a.name)
+		else:
+			id = "NewItem"
+			display_name = "NewItem"
+			description = "NewDescription"
+			tags = []
+		
+		tactic = new_tactic
+```
+
+It accepts a math tactic resource, then automatically builds the SwiftItemData
+around it. 
+
+Earlier, to make the Tool Cabinet work, I made this SwiftItemLoot class, which
+holds "initial" inventory data as a separate entity from current inventory data.
+This distinction will be useful later when I do serialization.
+
+```gdscript
+class_name SwiftLoot extends Resource
+
+@export var character:String
+@export var inventory:SwiftInventory
+````
+
+Now that's some good, crispy gdscript. Only critique is that the class name
+makes it sound like it's part of the SwiftInventory addon, when it is not. Oh
+well.
+
+After some struggle, I have Yeti's math loot, and a math inventory system
+running parallel to the main inventory system. Yeti's math loot contains his
+cards which will appear in his deck at the beginning of a math problem.
+
+Now I need a way to trigger math dialogue to test if the cards actually go
+through to the Card3D system and work as expected. After some deliberation, I
+concluded that the most dogmatic way to approach this within my architecture is...
+duplicating DialogueManagerManager. 
+
+I modified the LimboConsole command for forcing dialogue to open to target
+the *group* of DialogueManagerMangers instead of just one. Yuck. And wire
+up a parallel DialogueManagerManager for math, or "MathDMM", to handle loading
+math conversations separately from the main DialogueManagerManager. 
+
+Originally, I imagined just one DMM would be able to handle both of these.
+I know this because when I customized my node icons last week I gave DMM a
+branching tree icon to indicate its role in making decisions. But it just isn't
+quite good enough for that.
+
+At a distance, this doesn't seem that bad.. Maybe it seems a little bad. On the ground, I had to take a
+break to write just to make sure I was actually making any notable progress here.
+Sometimes programming doesn't feel like anything. I felt like I was just typing
+for that time, with no forward momentum on the project at all.
+
+I did feel something, actually. Disgust! Why does my modified card logic script now contain
+references to both SwiftItemStack and DialogueResource? That's a level of
+close connection between these addons that's making me uncomfortable.
+
+In web development, there's a joke that goes "Your task is to make a button."
+
+That's the entire joke. Programming died from programmers failing to reproduce.
+
+It's "funny" because when your task is to make a button, you know you're about
+to spend the next day, week, or more making that button. You know it's going to
+suck. You know you're going to be reading AI generated documentation on a tool
+that hasn't been supported since.. AI, at 10pm one night trying to figure out
+why the button isn't interactive in precisely the right way, only to realize the
+only way to do things the way that you like is to rewrite a large chunk of an
+already heavily abused proprietary internal codebase.
+
+Let's not be dramatic, my code isn't that chaotic. But it feels pretty bad
+right now: slowly unfolding all the issues just to get the cards connected. The
+cards have been stubborn. I'm worried I won't finish them today.
+
+The reason my system wasn't working:
+
+I was running the card demo layout in an isolated scene. Then expecting the
+integrations I wrote to access that scene without pointing them to it. The
+result is nothing happening.
+
+The solution, annoyingly, since Card3D is 3D, is to first isolate the layout
+into a subviewport, then place that subviewport into the main game. It's going
+to be decently difficult and take more time than I'd like.
+
+In retrospect, while the other card addons didn't look as good on the surface,
+I probably would have had a similar quality experience with them. I had to fish
+through a lot of Card3D's code to get this stuff done. 
+
+One bug that came up with this approach is that the loot is treated as empty,
+even though it is not. The problem, found after breakpoint debugging, is in
+this code in the SwiftInventory inventory system:
+
+```gdscript
+func _is_valid_address(address: int) -> bool:
+	return address >= 0 and address < size
+```
+
+Twice now this very function has betrayed me. The first time I used SwiftLoot,
+to fill the cabinet, I forgot to MANUALLY SET THE INVENTORY SIZE TO NOT BE 0,
+which as far as I can tell can only be done through code, so that the inventory
+will not invalidate all attempts to look anything up in its slots.
+
+For the cabinet, I forced the resize elsewhere in the code, but now that two
+users of SwiftLoot are experiencing the problem, I'll move it straight into
+the resource.
+
+Inventory size is an "export_storage" variable, meaning it can only be set from
+code, but is serialized. So this approach works:
+
+```gdscript
+class_name SwiftLoot extends Resource
+
+@export var character:String
+@export var inventory:SwiftInventory : 
+	set(new_inventory):
+		if inventory == new_inventory:
+			return
+		
+		
+		var m := 0
+		for i in new_inventory.inventory.keys():
+			if i > m:
+				m = i
+		new_inventory.size  = m + 1
+		
+		inventory = new_inventory
+```
+
+I'm sorry SwiftLoot, I had to corrupt you with a setter. You were a good script,
+until then.
+
+Bafflingly, this does not solve the issue, nor does it break the ToolCabinet.
+The above code is apparently a valid way to implement setting the inventory's
+size, and debugging reveals that the size is being set properly, but the
+system responsible for unpacking Yeti's cards is still throwing all of them
+away somewhere.
+
+Earlier, when I made MathTacticSwiftItemData, I forgot that I had to set the
+max stack size of the item to a value other than one. SwiftInventory assumes,
+by default, that all items have a max stack size of 1. Ok. Fine. I set the
+stack size to 1000 for valid tactics and the inventory worked.
+
+I spent the rest of the day on infinite small UI issues and similar. I tried
+staying up late again to get ahead and didn't get anywhere. The cards are
+technically connected to the dialogue system now, but the inspiration system,
+proof solving system, and integration with the actual proofs I wrote are
+still completely missing. Today I basically just made textures and a UI layout.
+
+## Things I Take For Granted
+Things that really slowed me down today:
+ - Godot's UI system
+ - My approach to groups
+
+Godot's UI system is good in simple cases, but when it comes to more complex
+input handling, it's *very* easy to lose the plot on where your mouse clicks are
+going. Because everything can be interactive, it's very hard to narrow down
+what is actually interacting with things. This is a problem similar in nature
+to mutability, so I wonder if a similar approach to UI frameworks could be
+powerful.
+
+I don't think humanity has figured out UI frameworks as of yet. I've used a lot
+and they all suck. I think Godot's system is somewhat well formed. There are some
+modern HTML/CSS features that make it seem limited, but the editor's anchor/positioning
+system is refined and smooth to use once you get used to it.
+
+Then there's the way I abuse groups. I don't think I've explained clearly in
+this article so far, but I approach Godot using an ECS mindset, and groups
+stand in for the "systems".
+
+This is really good for games where different parts of the game logic should
+be responsible for validating, executing, and displaying certain actions. For
+example, a card game. If doing one thing in your game is a sufficiently complex
+interaction that it can be broken up into multiple logical units, the way to
+connect those systems is with groups and `get_tree().call_group(...)`, then
+when invoking call group, you pass identifying information about the caller, in
+addition to whatever arguments you would normally put in the function.
+
+This approach is resilient against changes in the shape of the node hierarchy,
+changes in the count of nodes of individual types, multiplayer scaling, and
+varying lifetimes. Since the call_group method is completely dynamic, it will
+only ever be called on a valid node, and if you are careful about how you use it,
+you can enforce expectations about the type of that node, too.
+
+Where this approach fails is that it's completely asinine in practice. Groups
+were not meant to be used this heavily. I lost multiple hours today to forgetting
+to add nodes to groups, incorrectly naming groups, and passing arguments incorrectly
+to call_group procedures.
+
+I do want to think about games and game systems this way, but groups simply
+are not a strong enough abstraction to provide that framework in a way that's
+efficient for me as a developer. I should really try Bevy again some day.
+
+## More Delays
+
+So, how do I plan about this? At best, I have tomorrow and the day after to
+work on this game to myself. The next weekend I might have obligations somewhere
+else, then somewhere else the week after that, then I go back to work, then I
+have another obligation... These weeks were my chance to get this project done, 
+and it's behind schedule.
+
+Basically, I need more time. I'm going to ask for the weekend back for myself
+to finish up the game. Hopefully I can get the math system running tomorrow.
+
+I think the more pressing concern is not letting this project dig into my
+personal health. This is something that has happened more than once. Putting
+aside a few more days is much more preferrable to feeling like I have to
+stay up super late to "keep up."
+
+Today I spent 2 hours trying to set up the inspiration system. It shouldn't be
+that hard, but of course I thought it would be "elegant" to do it for the
+inventory system. And that was 2 hours down the drain. Right now I'm trying to
+figure out why I suddenly can't edit the player's inspiration score at all via
+functions that appeared to work earlier.
+
+Checklist for tomorrow:
+ - Inspiration system
+ - Math dialogue
+ - Integration of cards with math dialogue
+ - Popups for cards that can't be played
+ - Popups for card attributes
+ - Refilling inspiration on puzzle completion
+ - Refilling inspiration over time
