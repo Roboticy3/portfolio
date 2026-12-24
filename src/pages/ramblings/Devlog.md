@@ -3892,7 +3892,7 @@ the mouse and fixed that too. I also found an issue where the bucket leak
 animation doesn't stop after you fix the leak. But honestly..
 
 I'm super out of steam! It's 5pm. I missed an appointment because I was working
-on the game too obsessively. I can afford for tonight to not be another late
+on the game too obsessively. I apologized. I can afford for tonight to not be another late
 night, so that's it for today.
 
 It's amazing how much of a leap in quality it was to just add the math system.
@@ -3905,3 +3905,38 @@ together.
 ![UI](media/yetiuifinal.png)
 
 Tomorrow is sound.
+
+# Perception
+Today felt unproductive, but objectively I got a lot done. I spent 2 hours
+making music that I haven't even added to the game yet, though I am happy with
+the music.
+
+As for the sound effects, I did a lot of
+functional cleanup and testing, since adding sounds to the game required me
+to check every little detail more closely. I also made a lot of small improvements
+to the UI, which generally looks nicer now.
+
+I don't have a lot of time to write because I have stuff to do today, and I
+wasn't writing along as I worked like usual, but I am happy with my work
+today and grateful for the holidays for putting a hard deadline on things!
+I am released from my shackles.
+
+What I do want to write down is a todo list.
+ - Keep testing induction. It's jank.
+ - Add the new music into the game
+ - Weather effects
+ - New sfx for playing cards
+ - Camera track for ending
+
+
+That would cover the rest of the game features as I originally planned. However,
+I'm also considering a second ending for the game.
+
+It feels a little disjointed that the game is about math puzzles, but you can 
+beat it by just leaving in a car. I should A. make it impossible to leave in the
+car until you've done more chores, and B. add another ending as a reward for
+beating all of the math puzzles instead of doing your chores.
+
+That would be a good thing to do after the game's initial release. I'll stick to
+the central todo list for now, but keep marinating on that idea.
+
