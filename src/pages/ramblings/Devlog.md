@@ -3940,3 +3940,751 @@ beating all of the math puzzles instead of doing your chores.
 That would be a good thing to do after the game's initial release. I'll stick to
 the central todo list for now, but keep marinating on that idea.
 
+# Final Touches
+Today I had two primary tasks, fixing induction, and adding the custom camera
+track for the ending cutscene. If I find the time, I also want to improve the
+audio and add weather effects. 
+
+It is now 1:30pm, and I have successfully realized the math system in full.
+It's a buggy mess, but not because of the internals.
+
+## UI Bugs
+I wanted to use animations to clean up the UI. Whenever a menu appears, it comes
+with an animation. This creates a space in time when the menu is neither fully
+open nor fully closed, and in that period of time the game can continue requesting
+to open or close the menu. This causes bugs.
+
+Every menu in the game works like this, and since I didn't plan ahead for this
+case, it would probably take days to fix everything. I was able to use shortcuts
+to clean up most cases that appear in game, but you can still totally corrupt the
+UI using cheats.
+
+The technical term for this problem is idempotence. If the menu is requested to
+open 10 times, it should only open once. It's not that hard to achieve if you
+plan for it, but it's not the default.
+
+## Induction
+The way the actual induction works is pretty interesting. Induction is a
+tactic, just like the other tactics. However, it acts on the tactic to its 
+right. In game description:
+
+"If the the tactic to my right can be applied at least twice in a row, apply it repeatedly until it cannot be applied anymore."
+
+When the player makes a move, the math system reads the list of tactics the
+player wants to use, and checks if the first tactic matched any of my hard-coded
+paths in the dialogue tree:
+
+```gdscript
+if lane.is_empty():
+	result.compatible_query = ""
+else:
+	var query := make_response_query_from_lane(lane)
+	for r in line.responses:
+		if r and r.text == query:
+			result.compatible_query = query
+			result.compatible_index = 0
+			break
+```
+
+that "make_response_query_from_lane" function turns the first card played by the player (played cards
+are queued in the "lane") into a string, then matches it to a dialogue response.
+For example, the Successor Substitution tactic becomes "Successor Substitution",
+which then matches a response.
+
+But if the tactic has the "Metatactic" attribute, like Induction, the make_response_query_from_lane
+function adds the next card after it in parentheses:
+
+```gdscript
+const QUERY_KERNEL_META := "%s (%s)"
+const QUERY_KERNEL_SIMPLE := "%s, %s"
+func make_response_query_from_lane(lane:Array[MathTactic]) -> String:
+	var q: String
+	
+	for i in range(lane.size() - 1, -1, -1):
+		var t := lane[i]
+		if !t:
+			continue
+		if q.is_empty():
+			q = t.name
+		elif metaattribute in t.attributes:
+			q = QUERY_KERNEL_META % [t.name, q]
+		else:
+			q = QUERY_KERNEL_SIMPLE % [t.name, q]
+	
+	return q
+```
+
+So passing Induction, Apply Successor to the math system creates the query
+"Induction (Apply Successor)". And that was how I encoded responses using induction.
+
+## Camera Trick
+In RoachGame, an older project of mine, I had a system for producing an "xray"
+camera. This camera is a second camera that sits inside of the main camera, and
+points towards the player or another point of interest, and has a deeper clipping
+plane than the main camera, so obstacles won't appear in the way. Then, I use
+a Subviewport to composite this view over the main camera.
+
+This is pretty jank in Godot. Godot does not support skewed clipping planes, so
+if the surface being clipped against is steep relative to the camera, half the
+xray camera is a little less xray than desirable. But it does work, and there is
+one spot in particular where I want to use it.
+
+Yeti's garage is a low-ceilinged area within a larger outdoor area. If the xray
+camera could work here, I would be satisfied. I know this is off-topic, but I
+really like porting code from old projects and it would be a pretty slick effect.
+
+Here is the old XRayView script from RoachGame:
+
+```gdscript
+extends SubViewportContainer
+
+@onready var outer_viewport:Viewport = get_window().get_viewport()
+@onready var outer_camera:Camera3D = outer_viewport.get_camera_3d()
+
+@onready var inner_viewport:SubViewport = get_node("SubViewport")
+@onready var inner_camera:Camera3D = get_node("SubViewport/Camera3D")
+
+@export_node_path("Node3D") var subject_path := NodePath()
+@onready var subject:Node3D = get_node_or_null(subject_path)
+
+@onready var mat:ShaderMaterial = material
+
+var base_size := -0.5
+var max_size := 1.0
+var current_size := base_size
+@export var size_speed := 3.0
+var target_size := base_size
+
+@export var bias := 0.9
+
+func _process(delta):
+	inner_camera.global_transform = outer_camera.global_transform
+	update_inner_viewport()
+	
+	if subject_on_screen(): 
+		update_inner_frustrum()
+	
+	update_current_size(delta)
+	if (current_size > 0.0 && subject.to_local(inner_camera.global_position).y > 0.0):
+		mat.set_shader_parameter("scale", Vector2.ONE * current_size)
+		visible = true
+	else:
+		visible = false
+	
+func update_inner_frustrum():
+	var w1 := outer_width()
+	var w2 := inner_width()
+	
+	var ideal_size := outer_camera.size * w2 / w1
+	var ideal_near := outer_camera.near
+	var sn_ratio := ideal_size / ideal_near
+	
+	var subject_position := subject.global_position
+	var inner_subject_vec := (inner_camera.global_position - subject_position)
+	var inner_subject_vec_normalized := inner_subject_vec.normalized()
+	var inner_position := inner_camera.global_position
+	var raycast := InterpUtil.raycast(
+		subject_position, 
+		inner_position, 
+		outer_camera.get_world_3d(), [subject]
+	)
+	if !raycast.is_empty():
+		subject_position = subject_position + (raycast["position"] - subject_position) * bias
+	
+	var subject_inner_pos := outer_camera.to_local(subject_position)
+	var subject_depth := -subject_inner_pos.z
+	
+	if subject_depth >= ideal_near && !raycast.is_empty():
+		target_size = max_size
+	else:
+		current_size = base_size
+		target_size = base_size
+	
+	inner_camera.near = subject_depth
+	inner_camera.size = maxf(sn_ratio * subject_depth, 0.0001)
+	inner_camera.frustum_offset = Vector2(subject_inner_pos.x, subject_inner_pos.y)
+
+func update_inner_viewport():
+	position = subject_screen_pos() - inner_viewport_margin()
+
+func update_current_size(delta):
+	current_size = InterpUtil.interpolate(current_size, target_size, size_speed * delta)
+
+func outer_viewport_sizef() -> Vector2:
+	return Vector2(get_window().size)
+
+func inner_viewport_sizef() -> Vector2:
+	return Vector2(inner_viewport.size)
+
+func inner_viewport_margin() -> Vector2:
+	return .5 * inner_viewport_sizef()
+
+func subject_on_screen() -> bool:
+	var screen_pos := outer_camera.unproject_position(subject.global_position)
+	return screen_pos == screen_pos.clamp(Vector2.ZERO, outer_viewport_sizef())
+
+func subject_screen_pos() -> Vector2:
+	return outer_camera.unproject_position(subject.global_position)
+
+func inner_width() -> float:
+	var rect2 := inner_viewport_sizef()
+	return minf(rect2.x, rect2.y)
+
+func outer_width() -> float:
+	var rect2 := outer_viewport_sizef()
+	return minf(rect2.x, rect2.y)
+```
+
+Works great in that game. But there's clearly some questionable code here..
+why am I setting a shader parameter?
+
+After 30 minutes of tinkering, I haven't made any progress porting this to the
+current project. I was able to get the xray camera to appear, but it was off-center
+and not zoomed correctly. I'll come back to this after the camera track is working.
+
+## Camera Track
+The idea with a cutscene is to make a copy of the current camera, make that the
+main camera, then animate that camera to some desired positions in the map.
+
+I think the best thing to do here is to actually use two copies. One copy to
+tween between the in-game camera and the cutscene camera, and a second copy to
+be the cutscene camera. That way, the cutscene camera can be on a preprogrammed
+animation track, without having to do any dynamic tweening stuff, and only the
+first copy has to do a tween.
+
+```gdscript
+class_name CutsceneSystem extends Node
+
+@export var cutscene_player_group := &"m_cutscene_player"
+@export var cutscene_camera_group := &"m_cutscene_camera"
+@export var ui_root:CanvasLayer 
+
+func start(cutscene_selector:String, time:=2.0) -> void:
+	var main_camera3d:Camera3D
+	var target_camera3d:Camera3D
+	for c in get_tree().get_nodes_in_group(cutscene_camera_group):
+		if c is Camera3D:
+			if cutscene_selector in c.name:
+				target_camera3d = c
+				var v := c.get_viewport()
+				if v:
+					main_camera3d = v.get_camera_3d()
+				break
+	
+	if !target_camera3d or !main_camera3d:
+		push_error("Tried to start cutscene ", cutscene_selector, " with no target camera present.")
+		return
+	
+	var tween_camera3d = main_camera3d.duplicate()
+	tween_camera3d.transform = main_camera3d.global_transform
+	tween_camera3d.top_level = true
+	
+	get_tree().root.add_child(tween_camera3d)
+	
+	ui_root.visible = false
+	
+	for p in get_tree().get_nodes_in_group(cutscene_player_group):
+		if p is AnimationPlayer:
+			if cutscene_selector in p.name:
+				p.play("Cutscene")
+				p.advance(0.1)
+				p.stop(true)
+	
+	tween_camera3d.current = true
+	await tween_camera(tween_camera3d, target_camera3d, time)
+	
+	print(target_camera3d.global_transform)
+	target_camera3d.current = true
+	
+	for p in get_tree().get_nodes_in_group(cutscene_player_group):
+		if p is AnimationPlayer:
+			if cutscene_selector in p.name:
+				p.play("Cutscene")
+				p.advance(0.1)
+	
+	set_process(true)
+	tween_camera3d.queue_free()
+
+func tween_camera(c1:Camera3D, c2:Camera3D, time:float):
+	if !c1 or !c2:
+		return
+	
+	var t := create_tween().set_parallel(true)
+	t.tween_property(c1, "keep_aspect", c2.keep_aspect, time)
+	t.tween_property(c1, "cull_mask", c2.cull_mask, time)
+	t.tween_property(c1, "h_offset", c2.h_offset, time)
+	t.tween_property(c1, "v_offset", c2.v_offset, time)
+	t.tween_property(c1, "doppler_tracking", c2.doppler_tracking, time)
+	t.tween_property(c1, "projection", c2.projection, time)
+	t.tween_property(c1, "fov", c2.fov, time)
+	t.tween_property(c1, "near", c2.near, time)
+	t.tween_property(c1, "far", c2.far, time)
+	t.tween_property(c1, "global_transform", c2.global_transform, time)
+	print(c2.global_transform)
+	await t.finished
+
+func _process(delta: float) -> void:
+	var found := false
+	for p in get_tree().get_nodes_in_group(cutscene_player_group):
+		if p is AnimationPlayer:
+			if p.is_playing():
+				found = true
+				break
+	
+	if !found:
+		ui_root.visible = true
+		set_process(false)
+```
+
+The resulting system is actually pretty scuffed. I really don't like these
+"advance" calls. The reason they are there is that the initial keyframe of the
+cutscene animation, in my case, affects the transform of the target camera that
+the tween camera is trying to track to. So, if that animation is not processed
+at all before tweening, the tween camera does it's thing, then there's a jolt
+when the animation starts. I could probably smooth that over with more diligent
+use of animations in the editor, but it's good for now.
+
+The game now has an ending cutscene, and even a credits scroll built into the
+animation! I'll build on this tomorrow with music. For now, I have to make
+this outdoor area snowier.
+
+## Snow
+
+This (great) tutorial by Ryan King Art for snow gave me basically everything I needed. It needed some adaptation to
+match the other low poly models in my game, but I basically grew up on
+Blender shader nodes, so the new geometry node editor is pretty intuitive to play
+around in.
+
+![Snow in Blender](https://www.youtube.com/watch?v=wHgxC1Osg84)
+
+The trick works by essentially spawning a bucket load of spheres around the
+top half of a mesh, then reducing those sphere into meshes themselves. The
+mesh is then simplified using a "merge by distance" node, though I really
+wish geometry nodes offered a proper decimate feature.
+
+Using some truly heighnous merge by distance values actually creates a pretty
+natural looking snow effect for low poly, as the primitive merging algorithm
+brutally rips holes in the generated snow mesh, making the rocks underneath look
+more detailed than they really are. I'm pretty happy with the results.
+
+![North Forest Cutscene View](media/northforest.png)
+
+Another good rule of thumb is that further away objects can get away with larger,
+lower density snow clumps.
+
+Those trees were generated via a "hair" particle effect. By default, hair
+conforms to the normal, or direction, of the faces on a surface, which looks
+pretty unnatural for trees, but I found a forum post talking about how giving
+the hair "velocity" makes it stand up straighter. This approach is good because
+the trees still have some variation.
+
+The North Forest scene is still, by far, the heaviest scene in the game, with
+maybe 40 or 50 thousand triangles in total, just because of all the detail in
+the snow. I'll be testing the web export later today to make sure that's all
+ok.
+
+The hard part was using those geometry nodes. For multiple animated characters
+to work in my game, the easiest approach is to give them separate blender files,
+exported to separate glb files, then arrange the separate scenes in the editor
+in the Godot. This is because the way blender groups and exports animation actions
+is sort of under the assumption that one file will have one animated character.
+I could get around it with clever use of AnimationTrees, but I don't feel going
+through more tree torment.
+
+It would be great if I could take these geometry nodes I just made, and place
+them in a different Blender file. My first instinct was to copy and paste the
+nodes between windows, which used to work with shaders. Nothing happened.
+
+I go to another tutorial on how to use Blender's asset browser, since I think
+that allows sharing stuff between files. But the buttons they need me to click
+are all greyed out.
+
+Eventually, I gave up on the asset browser and found I could smuggle the
+nodes across files by copying an object using the nodes. 
+
+Some of the geometry node modifiers didn't apply for some reason, but after
+baking them in, I finally have snow! Now for the hard part: snow!
+
+## Snow
+I wanted snow from the sky, as well as on the ground. This was less interesting.
+Just hours of tinkering with gpu particles, skyboxes, and distance fog to get the
+right balance. My main issue with the outdoor area is that it didn't *feel* out-
+doors compared to the indoors areas. Now it does. 
+
+This did actually take longer than the snow on the ground. I think the most
+interesting technical thing that happened was that I was using a billboard
+material for the snow sprites, but by default, billboard materials are incompatible
+with scaling. So when the particle system tried to scale the particles, nothing
+happened at a visual level. Luckily, billboard materials have an additional
+option to enable scaling.
+
+![In the snow](media/yetisnow.png)
+
+I love how the effect
+comes together with the environmental sound, in particular. Standing here makes
+me feel cold in real life.
+
+In Godot, there are GPU particles, particles handled by the GPU, and CPU particles,
+particles handled by the CPU. GPU particles are needed for my case because they have settings for turbulence, which makes the snow jiggle around in the arrow a lot like in real life. I wasn't sure if GPU particles would be supported
+by the web rendered. I guess now is a good time to check the web export.
+
+The North Forest area, altogether, also loads concerningly slowly in the editor.
+I'm expecting to have to go back into blender and maybe turn some of the trees into
+cardboard cutouts to save on geometry processing.
+
+## Emergencies
+Ok. Just going to export for web and..
+
+Why can't I move?
+
+WASD movement works, but mouse movement doesn't. I can't open dialogue, either,
+not even through the console. The console works.
+
+Looking back through the export settings, I had used a special export mode 
+called "export selected resources and dependencies" earlier in development. In
+this mode, you select which resource you want to export. Only those resources and
+the resources they use are included. If you should happen to, I don't know, add
+more resources later, the default is to *ignore* them in the final build.
+
+Such assets like, I don't know, the inventory system. And the cutscene system.
+And the math system. Tertiary mechanics, I'm sure, but I would like to include
+them in my game, so I had to redo the config for the export.
+
+This is why I structure my Godot projects with the actual part of the project
+used by Godot Editor in a subfolder. Ideally, the export mode is "export all",
+and the godot folder only has game-relevant assets. I think I did things in this
+way because I didn't want to include certain addons in the build? That's sort of
+a premature optimization, though, especially considering I'm about to mail 50k
+triangles to the web gpu as punishment for the player daring to go outside.
+
+Even after fixing this, and including the necessary assets in the game to play
+the game, the game is not playable.
+
+Dialogue options that rely on the inventory do not appear. Doors do not work.
+Math doesn't work. I'm pretty sure this is the extent of the issues.
+
+### Miscelaneous Errors
+Looking at the browser's developer console, Godot games actually output fairly
+legible error messages. It looks like the function responsible for loading the
+player's math data is crashing because of some weirdness about typed dictionaries.
+
+Untyped dictionaries it is.
+
+Next is another type error, also with the same character data loading code. These
+errors are emitting when I try to open a math problem. There's probably some larger
+issue about the engine not exporting my custom scripted types correctly.
+
+Now that the web build is at least exporting without causing immediate errors,
+I can deploy from the Godot editor, and inspect those same errors straight in
+the editor.
+
+This error was caused by me trying to be a fancy programmer, earlier, when I 
+observed that the player's math tactics could be stored using a copy of the
+system that deals with the player's items. This led me to make a few abstractions
+that are shared between the two systems, including one known as CharacterDataLoader.
+
+CharacterDataLoader had a hidden assumption in it, where if auto_create was
+true, it would assume the type it needed to return was a SwiftInventory, when in
+reality it may be a SwiftInventory or a MathCharacterState. The "default" value
+is now passed as an additional argument, totalling 9 arguments for the whole
+method! This terrible. Fancyness is terrible. I will never be fancy again.
+
+Even then, that still does not fix any of the apparent gameplay issues. And if
+the previous issue was funcitonal, why did it only come up in the web build?
+
+To be honest, I'm a little stuck, then I learned something awesome.
+
+### Super Remote Debugging
+It turns out, when you launch a web build from the editor, the remote debugger,
+somehow, attaches to it. I can inspect the game's live scene tree and state in
+the editor while it's running in my browser. I can even modify scenes and scripts to some
+degree and those changes will appear instantly in the running game. That's super convenient!
+
+I knew about this feature to some extent, but this is my first time actually seeing it
+in practice. It might just be good practice to develop the whole game like this,
+next time, if I'm aiming for a web target. 
+
+In the time it took me to figure that out, I have an idea for diagnosing the
+earlier issues. Ironically, it could not be less relevant to the presence of
+the remote debugger, but I'll try to make use it for it's full potential where
+possible.
+
+It's getting late. I hope I figure this out soon!
+
+DirectoryListSearch has slowly grown into the backbone of the entire game's
+resource loading transactions. Since it's very convenient from the perspectives
+of LimboConsole, UI elements, and the map loader to invoke resources using short,
+memorable strings, that system is used everywhere. If the character data loader,
+which depends on DirectoryListSearch, isn't working, maybe the error is there.
+
+So, I polluted the script with print statements to check it out.
+
+```
+looking up and loading Yeti with ["res://math/loot"] and [".tres", ".res"]
+found resource: <null>
+```
+
+Sure enough, it's not working. That's the call that loads the player's initial
+deck before opening a math problem. The result is that the player's deck contains
+0 cards, from which they draw 5 cards, failing each time, to produce a hand of
+0 cards. The total effect is a blank screen for the card game.
+
+I know I said earlier that making a resource management system for Godot is
+overkill, since it already has a resource manager, and I still mean that, in
+the context of vibecoded addons. But I might try a dedicated resource loader
+addon in the future, to solve this problem for me.
+
+After an hour of forum surfing, I find this little setting in your Project
+Settings called "editor/export/export_resources_to_binary". In theory, this option
+shouldn't break things. I fixed DLS to always go through ResourceLoader- Godot's
+resource system -when validating paths instead of using DirAccess or FileAccess,
+specifically to avoid any conflicts that could come up from the export process'
+tendency to shuffle around paths. Which I already knew about.
+
+My favorite forum post was a link to a tutorial by a guy with an AI generated
+profile picture speaking authoritatively about how DirAccess is the correct way
+to do what I'm trying to do. This is, in fact, incorrect. Current versions of
+Godot are better at documenting the way that the engine plays with paths behind
+the scenes for the sake of runtime efficiency (I think?) and are clear that
+the paths we programmers invoke are sort of virtual, "resource paths", that mean
+something to the ResourceLoader system, even if they don't mean anything to 
+the actual file hierarchy.
+
+But for some reason, respecting the ResourceLoader is not enough. I have to
+uncheck this stupid little box, and like that, everything works.
+
+### Fonts
+Next problem, the font.
+
+![Font problem](media/yetifont.png)
+
+I added a custom font the last day I worked on this, and it does not work in the
+browser. The font is loaded via a SystemFont resource, which expects the user's
+environment- the browser in this case -to bring its own font to the party. I
+asked for Garamond, and Firefox responded "null". Let's see if I can find some
+better options.
+
+This approach is flawed because I'm using baked textures for the math tactic
+cards. So, if I ship the game with a set of textures baked using one font, and
+the user loads a weird fallback font via the SystemFont loader, the cards won't
+match the rest of the game. The best move is probably to provide a font file.
+
+It's pretty easy to find fonts online under an "open font license" which allows
+for unrestricted use. I can get Garamond in this way, but another font, Newsreader,
+looks better.
+
+However, when I export the project now, it falls back to the default Godot
+font.
+
+These sharp fonts against dark backgrounds have a very good readability at
+low resolutions. I've been testing at different window sizes and aspect ratios,
+since my game is intended to run in the browser, and I'm very satisfied with
+the results.
+
+### Performance
+By my estimate, it takes around 1 entire minute to load North Forest.
+
+The map loading system assumes that loading the map will take time, and blacks
+out the screen for this portion of time. When the map is loaded, the screen
+is faded back in as the map is then loaded.
+
+What's the difference between loading and loading? Well, there's files on disk,
+which can be loaded into memory, and then there's objects in memory, which
+sometimes need to be *unpacked* into their true form. My map loader assumes that
+unpacking will be relatively easy. Let's check if that assumption holds:
+
+Loading north forest:
+ - Black screen (25 seconds)
+ - Unpacking (1:40 !!!)
+
+Neither of these times are acceptable. 
+
+Since the export settings fiasco, I have found a superior export mode: export
+all resources in the project except selected. This gives me something incredibly
+valuable: the ability to export the game without a bunch of useless debug
+code. The game exports about 70% faster now, meaning I can iterate on the web
+build very fast.
+
+I don't want to rewrite my map loader at... 9:30pm. I want to eat. So I'm going
+to do some presence/absence testing to see what's really causing this performance
+struggle.
+
+My first suspicion is that the forest: all those trees and the mountain in the
+background, are causing the issue. Removing them, we get:
+ - Black Screen (15 seconds)
+ - Unpacking (2 minutes ????)
+
+Removing 30k triangles from the scene *increased* the unpacking time by 20 seconds.
+I think this is good news. Because it means I can keep the forest. It's possible
+something less intuitive than many, many triangles is getting in the way of
+Godot's ability to unpack this level.
+
+Next suspicion is the GPU particles. Adding the forest back in, and removing
+the particles, we get:
+ - Black Screen (15 seconds)
+ - Unpacking (1 second)
+
+I knew it! It's almost like giving GPU particles to a machine that (kind of) only has
+a CPU is a bad idea!
+
+Ok. What do I do now? I really want the GPU particles effect. Can I emulate
+turbulence and collision on a CPUParticles? First, I should check if CPUParticles are even
+performant.
+ - Black Screen (15 seconds)
+ - Unpacking (1 second)
+
+That's good to see. Unfortunately, the CPU particles suck. I can live without
+turbulence, but I'm going to do some research into collision.
+
+A quick search and the answer is no. You cannot to terrain collisions with cpu
+particles.
+
+The only obstacle in my scene I really care about is Yeti's garage. As long as
+I can keep snowflakes from clipping through the garage, I'll be happy. This
+can be achieved by breaking up the CPUParticles into multiple individual particle
+sets, with different regions that sort of eat around the garage. The only place
+where immersion is broken then is when the camera is directly above the garage.
+
+Much, much earlier in development, I scrapped a camera spring arm that would
+jolt the camera in front of whatever was between it and the player. Well, I
+didn't scrap it entirely. I just disabled it by removing all of its collision
+layers. Collision layers are filters for the physics world. By disabling all the
+layers on the arm, it was basically just a node that did nothing. 
+
+So, I made the next logical step: giving the garage it's own collision layer,
+unique among the entire game, with the specific purpose of using the camera
+spring arm, then enabling the camera spring arm for that layer.
+
+The total effect is that you have a little bit of a primer before you fully
+"go outside". You get to see the snow, now gratefully not clipping with the
+cieling. 
+
+## Todo Tomorrow
+ - Settings menu that pauses the game, adjusts audio, and resets save data
+ - Extend some of the music tracks, they feel a little short
+ - Credits music
+ - Use the same bass instrument across the music tracks so they feel more uniform
+ - Add an intro conversation explaining some of the basic mechanics of the game
+ in-character
+ - Add an auto save system
+ - Add a button to the credits to return to the game
+ - Upload the dang game!
+
+The fact that the game holds together enough that the music, of all things, is
+the most noticeable failing. I'm happy with myself.
+
+It's 10:30. I'm getting out of here.
+
+# Final Final Touches and Reflection
+It's 1:20pm. I think I'm done. Like done done. I have to export the game, set
+it up on my website, on itch, maybe post about it, take a long shower, and give
+final recommendations on the tools I used.
+
+## Breakdown of tools used
+List of tools and major features used:
+ - Ableton
+ 	 - Presets
+	 - Tension
+	 - Operator
+	 - Sends
+ - Audacity
+	 - Live effects
+	 - File Conversion
+ - Blender
+	 - Glb exporting
+	 - Animation
+	 - Materials
+	 - Texture paint
+ - Freesound
+ - Godot
+	 - Pathfinding
+	 - Subviewports
+	 - UI
+	 - Groups
+	 - Postimport scripting
+ - Godot Addons
+   - Card3d
+	 - DebugDraw
+	 - DialogueManager
+	 - ICODOT
+	 - LimboConsole
+	 - SwiftInventory
+ - Obsidian
+ - Pixabay
+ - Sketchfab
+ - VScode
+
+The real powerhouse of this project was definitely LimboConsole. Especially
+towards the end of development, I spent more time testing with the console than
+testing in game. Most actions in game have doubles in the form of console commands.
+This one is a permanent pick for future Godot projects.
+
+Card3d is also good. It offers a solid framework for your card games, and it's
+so much better than its competitors that I would rather do a bunch of crazy
+Subviewport and texture generation logic to jam the 3d assets into a 2d UI than
+use existing 2d specialized solutions, reason being that Card3d just works really
+well.
+
+SwiftInventory and DialogueManager I put up with to save time. They're ok, but
+they're *way* too complicated for the systems they actually represent. If I
+have to manually set the size of an inventory for its items to be accessible again
+I'm going to throw my laptop out of a window. DialogueManager also has all of
+these weird syntax rules that feel like they were more included for the programmer
+to flex their programming skills than for me to flex my writing skills. The line
+randomization is nice, though. These addons are what the kids call "batteries included".
+
+Postimport scripting was definitely a mistake, in this case, but very promising
+for future projects. If done carefully, it has extremely high potential to speed
+up the development process. I think the main issue is that Godot isn't for
+super careful development in that style. I compared this feature to Rust proc
+macros earlier, and just as Rust proc macros would feel out of place in Godot,
+Postimport scripts feel out of place, too.
+
+I've been using Blender for so long that I take for granted how much of a damn
+powerhouse it is. Blender made it not just possible, but easy to lay out complex
+3d scenes with decent graphics for a solo developer who was explicitly not paying
+much attention to game visuals.
+
+## Developement style and work ethic
+I am alive, after all this. I missed a text from my friends yesterday because I
+was working too obsessively. And I stayed up late many times. Could this have
+been avoided?
+
+While I won't be porting much of the code and assets I made for this game to
+future rpg ambitions, I will be bringing with me a truck load of *experience*
+on what goes wrong in this shape of game. One big benefit of the inventory and
+dialogue addons is that I got to keep a high level perspective on these issues
+for the majority of the project. Issues mostly consisting of:
+ - Screwy UI
+ - Losing track of the wiring between systems, even when those systems are well defined
+
+My programming style was heavily data oriented. The game benefits from this on
+the performance side by preloading most of its code and UI and only dynamically loading
+levels and the player. This was not a change I had to make for the sake of performance,
+but rather a free side effect of diligent ECS.
+
+But that second weakness in particular is an interesting problem to think about.
+I think I should try a different game engine that is better suited to this way
+of thinking about groups, or look for solutions in Godot that functionally replace
+groups in a way that is more idiot proof.
+
+As for personal health, once I actually had the time to work on the game, I
+fell into a steady rhythm, and was mostly able to maintain my physical and mental
+health throughout this week because I was off work. However, most of my life, I
+will not be off work. And even if game development became my full time job, I
+could be better to make space for other commitments that can and should come up
+in a healthy life.
+
+Working less healthily is tempting, but my personal experience suggests it isn't
+any more productive. I got about as much done on the bad days as the good days.
+
+That being said, it's ok to suffer for your art from time to time. The smartest
+thing I did was put a time limit on it.. A time limit of last wednesday. Well,
+we almost made it.
+
+I think here is where that high level perspective actually works to my detriment.
+I was *always* thinking about the big picture. How does the game come together
+as a whole? That's a great thing to pay attention to, but it made me impatient. Being able to break down problems into
+smaller problems and store worries for later is a crucial skill in any trade.
+Maybe putting more emphasis on that next time will help me avoid some of the
+obsessive work style.
