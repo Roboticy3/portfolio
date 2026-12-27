@@ -4580,6 +4580,12 @@ It's 1:20pm. I think I'm done. Like done done. I have to export the game, set
 it up on my website, on itch, maybe post about it, take a long shower, and give
 final recommendations on the tools I used.
 
+![Screenshot from the game](media/yetiscreen2.png)
+
+![Screenshot from the game](media/yetiscreen4.png)
+
+![Screenshot from the game](media/yetiscreen1.png)![Screenshot from the game](media/yetiscreen3.png)
+
 ## Breakdown of tools used
 List of tools and major features used:
  - Ableton
@@ -4688,3 +4694,11 @@ as a whole? That's a great thing to pay attention to, but it made me impatient. 
 smaller problems and store worries for later is a crucial skill in any trade.
 Maybe putting more emphasis on that next time will help me avoid some of the
 obsessive work style.
+
+## Future plans
+I definitely want to do a devlog again. I'm running a bsky where I occasionally
+post terrible sketches of my "East Breach" setting, the real hardcore RPG with
+all the bells and whistles which I dream of making.
+
+Life is going to require me to step away from game development for at least a
+month, though, so I'm in no hurry.
