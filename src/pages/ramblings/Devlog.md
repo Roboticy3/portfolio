@@ -4646,10 +4646,11 @@ super careful development in that style. I compared this feature to Rust proc
 macros earlier, and just as Rust proc macros would feel out of place in Godot,
 Postimport scripts feel out of place, too.
 
-I've been using Blender for so long that I take for granted how much of a damn
-powerhouse it is. Blender made it not just possible, but easy to lay out complex
+I've been using Blender for so long that I take for granted amazing it is. Blender made it not just possible, but easy to lay out complex
 3d scenes with decent graphics for a solo developer who was explicitly not paying
-much attention to game visuals.
+much attention to game visuals. I did get a bit obsessed with the outside area.
+My only complaint with the visuals is that I didn't go back and upgrade the
+earlier areas to match.
 
 ## Developement style and work ethic
 I am alive, after all this. I missed a text from my friends yesterday because I
@@ -4700,5 +4701,7 @@ I definitely want to do a devlog again. I'm running a bsky where I occasionally
 post terrible sketches of my "East Breach" setting, the real hardcore RPG with
 all the bells and whistles which I dream of making.
 
+But this game is cool too. I want to add more endings.
+
 Life is going to require me to step away from game development for at least a
-month, though, so I'm in no hurry.
+month, though, so I'm in no hurry to decide.
